@@ -26,11 +26,17 @@ export const paymentInfoMap: Record<
     icon: <PayPal />,
   },
   pp_system_default: {
-    title: "Manual Payment",
+    title: "Cash on delivery",
+    icon: <CreditCard />,
+  },
+  pp_cashfree_cashfree: {
+    title: "UPI, cards and netbanking",
     icon: <CreditCard />,
   },
   // Add more payment providers here
 }
+
+export const CASHFREE_PROVIDER_ID = "pp_cashfree_cashfree"
 
 /*
  * Medusa Payments registers one provider per payment account, with the ID
@@ -101,6 +107,11 @@ export const isPaypal = (providerId?: string) => {
 }
 export const isManual = (providerId?: string) => {
   return providerId?.startsWith("pp_system_default")
+}
+
+/** Cashfree renders its own checkout; the storefront only opens it. */
+export const isCashfree = (providerId?: string) => {
+  return providerId === CASHFREE_PROVIDER_ID
 }
 
 // Add currencies that don't need to be divided by 100

@@ -140,7 +140,7 @@ export default async function initial_data_seed({
           name: "India",
           currency_code: CURRENCY_CODE,
           countries: [COUNTRY_CODE],
-          payment_providers: ["pp_system_default"],
+          payment_providers: ["pp_system_default", "pp_cashfree_cashfree"],
           metadata: DEFAULT_REGION_STORE_POLICIES,
         },
       ],

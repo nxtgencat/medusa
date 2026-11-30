@@ -1,0 +1,108 @@
+import { MedusaError } from "@medusajs/framework/utils"
+import type { MedusaContainer } from "@medusajs/framework/types"
+import { StepResponse } from "@medusajs/framework/workflows-sdk"
+import { refreshPaymentCollectionForCartWorkflow } from "@medusajs/medusa/core-flows"
+import {
+  CASHFREE_PROVIDER_ID,
+  createCashfreeClientFromEnv,
+} from "../lib/cashfree/resolve-payment-state"
+import { toSessionStatus } from "../lib/cashfree/status"
+
+/**
+ * While a Cashfree attempt may still be paid, editing the cart would change
+ * its total under an order the customer is at the gateway paying. This hook
+ * blocks that at the one place every cart mutation passes through: the
+ * payment-collection refresh.
+ *
+ * COD and every other provider stay untouched, so existing flows keep working.
+ *
+ * Registered at import time. `medusa-config.ts` imports this module, and the
+ * Medusa config is loaded before any request can reach a workflow, so the hook
+ * is always in place.
+ */
+export function registerCartPaymentGuard(): void {
+  if (registered) {
+    return
+  }
+
+  refreshPaymentCollectionForCartWorkflow.hooks.validate(
+    async ({ cart }, { container }) => {
+      await assertCartIsEditable(container, cart)
+      return new StepResponse(undefined)
+    }
+  )
+
+  registered = true
+}
+
+let registered = false
+
+type CartLike = {
+  id: string
+  completed_at?: string | null
+  payment_collection?: {
+    payment_sessions?: Array<{
+      provider_id: string
+      status: string
+      data?: { cashfree_order_id?: string } | null
+    }>
+  } | null
+}
+
+async function assertCartIsEditable(
+  container: MedusaContainer,
+  cart: CartLike
+): Promise<void> {
+  // A completed cart is not editable and completion itself refreshes the
+  // payment collection; never block that path.
+  if (cart.completed_at) {
+    return
+  }
+
+  const session = (cart.payment_collection?.payment_sessions ?? []).find(
+    (candidate) => candidate.provider_id === CASHFREE_PROVIDER_ID
+  )
+
+  if (!session) {
+    return
+  }
+
+  const cashfreeOrderId = session.data?.cashfree_order_id
+
+  if (!cashfreeOrderId) {
+    return
+  }
+
+  let order
+
+  try {
+    order = await createCashfreeClientFromEnv().fetchOrder(cashfreeOrderId)
+  } catch {
+    // Gateway unreachable: fail closed. An unknown attempt may be paid.
+    throw locked(
+      "We could not confirm the current payment. Try again in a moment."
+    )
+  }
+
+  const status = toSessionStatus(order)
+
+  if (status === "pending_authorization") {
+    throw locked(
+      "A payment for this cart is still being confirmed. Wait a moment, or finish that payment before changing items, delivery or address."
+    )
+  }
+
+  if (status === "captured") {
+    throw locked(
+      "This cart has already been paid. Open the confirmation page instead of changing it."
+    )
+  }
+
+  // failed / canceled: the attempt is over, so the cart is editable again.
+}
+
+function locked(message: string): MedusaError {
+  return new MedusaError(MedusaError.Types.NOT_ALLOWED, message)
+}
+
+registerCartPaymentGuard()

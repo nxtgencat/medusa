@@ -2,23 +2,33 @@
 
 import { Heading, Text, clx } from "@modules/common/components/ui"
 
-import PaymentButton from "../payment-button"
-import { useSearchParams } from "next/navigation"
+import { isCashfree } from "@lib/constants"
+import { useParams, useSearchParams } from "next/navigation"
 import { HttpTypes } from "@medusajs/types"
+import PaymentState from "../payment-state"
+import PaymentButton from "../payment-button"
 
 const Review = ({ cart }: { cart: HttpTypes.StoreCart }) => {
   const searchParams = useSearchParams()
+  const { countryCode } = useParams<{ countryCode: string }>()
 
   const isOpen = searchParams.get("step") === "review"
 
   const paidByGiftcard = !!(
-    (cart as unknown as Record<string, unknown>)?.gift_cards && ((cart as unknown as Record<string, unknown>)?.gift_cards as unknown[])?.length > 0 && cart?.total === 0
+    (cart as unknown as Record<string, unknown>)?.gift_cards &&
+    ((cart as unknown as Record<string, unknown>)?.gift_cards as unknown[])
+      ?.length > 0 &&
+    cart?.total === 0
   )
 
   const previousStepsCompleted =
     cart.shipping_address &&
     (cart.shipping_methods?.length ?? 0) > 0 &&
     (cart.payment_collection || paidByGiftcard)
+
+  const activeSession = cart.payment_collection?.payment_sessions?.find(
+    (session) => session.status === "pending"
+  )
 
   return (
     <div className="bg-white">
@@ -47,6 +57,9 @@ const Review = ({ cart }: { cart: HttpTypes.StoreCart }) => {
               </Text>
             </div>
           </div>
+          {isCashfree(activeSession?.provider_id) && (
+            <PaymentState cartId={cart.id} countryCode={countryCode} />
+          )}
           <PaymentButton cart={cart} data-testid="submit-order-button" />
         </>
       )}
