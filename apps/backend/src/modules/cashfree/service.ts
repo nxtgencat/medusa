@@ -309,7 +309,9 @@ class CashfreePaymentService extends AbstractPaymentProvider<CashfreeOptions> {
     }))
     const cap = computeRefundCap({ collectedAmount: collected, refunds: otherRefunds })
     const alreadyRefunded = Math.round((collected - cap) * 100) / 100
-    const requested = Number(input.amount)
+    // Medusa passes the refund's raw amount, which is `{ value, precision }`
+    // for big-number columns, not a plain number.
+    const requested = toMajorUnits(input.amount)
 
     if (requested > cap) {
       throw new MedusaError(
@@ -342,9 +344,11 @@ class CashfreePaymentService extends AbstractPaymentProvider<CashfreeOptions> {
       `Cashfree refund ${refund.refund_id} (${refund.refund_status}) for order ${order.order_id}`
     )
 
+    // Medusa replaces the Payment record's data with this response wholesale,
+    // so it must still carry the order id for the next refund or cancel.
     return {
       data: {
-        ...input.data,
+        ...data,
         last_refund_id: refund.refund_id,
         last_refund_status: refund.refund_status,
         last_refund_amount: Number(refund.refund_amount),
@@ -548,6 +552,23 @@ function formatInr(amount: number): string {
     currency: "INR",
     maximumFractionDigits: 2,
   }).format(amount)
+}
+
+/**
+ * Medusa's big-number columns reach a provider as `{ value, precision }` or as
+ * a numeric string. Both mean major units here, so no scaling is applied.
+ */
+function toMajorUnits(amount: unknown): number {
+  if (typeof amount === "number") {
+    return amount
+  }
+  if (typeof amount === "string") {
+    return Number(amount)
+  }
+  if (amount && typeof amount === "object" && "value" in amount) {
+    return Number((amount as { value: string | number }).value)
+  }
+  return Number.NaN
 }
 
 function headerValue(value: string | string[] | undefined): string | undefined {

@@ -112,7 +112,21 @@ export class CashfreeClient {
   }
 
   async fetchOrder(orderId: string): Promise<CashfreeOrder> {
-    return this.request<CashfreeOrder>("GET", `/orders/${orderId}`)
+    const order = await this.request<CashfreeOrder>("GET", `/orders/${orderId}`)
+
+    // Cashfree omits attempts from the order payload. Load them so the shared
+    // status mapping can tell a failed attempt from one still settling.
+    if (!order.payments) {
+      try {
+        order.payments = await this.fetchPayments(orderId)
+      } catch {
+        // The order status alone is enough to authorize or capture; a payment
+        // list outage must not block the payment flow.
+        order.payments = []
+      }
+    }
+
+    return order
   }
 
   async fetchPayments(orderId: string): Promise<CashfreePaymentAttempt[]> {
