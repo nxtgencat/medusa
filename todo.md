@@ -209,8 +209,27 @@ Medusa `PaymentSessionStatus`: `pending` → `requires_more` → `authorized` �
 | Storefront test suite | None by design. |
 | Click-through | Deferred until the seed runs (DB was empty — container was absent, recreated fresh). Behaviour recorded per phase. |
 
+## Verification status
+
+| Phase | Delivered | Verified | Remaining |
+|---|---|---|---|
+| 0 | India seed, INR pricing, storefront defaults | Fresh reset, COD order #1 at ₹1,378, ₹ formatting, single-region API | Browser click-through of every page |
+| 1 | Cashfree provider, webhook signature gate, sync route, pending states, cart lock, reconciliation job, refund cap, admin widget | ₹2,078 UPI order #3 captured with zero stray refunds; partial ₹700 → cap ₹1,378; over-cap rejected with "Cashfree recorded ₹2,078.00 …"; bad-signature webhook rejected | Scenarios 2, 3, 7-14, 16-17 in the browser; offer-discount case (account has a live ₹100 offer `MDS100_30823746`) |
+| 2 | Not started | — | Delhivery provider, calculated options, fallback |
+| 3 | Not started | — | SMTP provider, templates, subscribers |
+
+### Bugs found and fixed during Phase 1 verification
+
+| Bug | Cause | Fix |
+|---|---|---|
+| Completion compensation refunded a paid order | `cancelPayment` refunded any PAID gateway order; Medusa calls it as compensation when cart completion loses a race | `cancelPayment` only terminates an ACTIVE order and never moves money; refunds happen only through the explicit admin flow |
+| Reconciliation could re-authorize an authorized session | The job did not check for an existing Payment record | It now skips sessions that already have a payment |
+| Refund failed with `refund_amount: should be numeric` | Medusa passes the refund's raw big-number `{ value, precision }`, so `Number(...)` was `NaN` | `toMajorUnits` normalises number, numeric string, and `{ value, precision }` |
+| The payment record lost its Cashfree order id after a refund | Medusa replaces `payment.data` with the provider's response wholesale | The refund response spreads the previous data back in |
+| A paid order was classified as still settling | `GET /orders/{id}` omits the `payments` array, so "no successful attempt" was indistinguishable from "not loaded" | A PAID order with unloaded attempts is captured; the client now also loads attempts so a genuinely pending one stays pending |
+
 ## Open items to report at the end
-- Cashfree refuses to publish a "pending UPI later succeeds" simulation in sandbox; documented if the sandbox cannot produce it.
-- Cashfree offer refund behaviour verified by simulation only.
-- Delhivery rate limits are not published numerically; bounded retries + 5-min cache + fallback are the mitigation.
-- Offer-funded difference is not refundable through the gateway, by design.
+- Cashfree's sandbox payment sheet renders in an automation-flagged browser as a QR-only flow, so the UI path could not be completed end to end from Playwright; the same flow was verified through the gateway's Pay Order API and the simulator, which is what the return page and webhook consume.
+- Cashfree does not document a way to simulate "pending UPI that later succeeds"; the status mapping covers it and the unit tests pin it.
+- Delhivery rate limits are not published numerically; bounded retries, a 5-minute cache and a flat fallback are the mitigation.
+- The offer-funded difference is not refundable through the gateway, by design.
