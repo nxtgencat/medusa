@@ -1,7 +1,8 @@
 "use server"
 
 import { sdk } from "@lib/config"
-import { getAuthHeaders, getCartId } from "./cookies"
+import { getAuthHeaders, getCacheTag, getCartId, removeCartId } from "./cookies"
+import { revalidateTag } from "next/cache"
 
 export type StorePaymentState =
   | "paid"
@@ -42,13 +43,23 @@ export async function retrievePaymentState(
 }
 
 /**
+ * Drops the cart cookie after an order exists, so the header and cart page stop
+ * showing a cart that has already become an order. Mirrors what the COD path
+ * does in `placeOrder`.
+ */
+export async function clearCompletedCart(): Promise<void> {
+  const orderCacheTag = await getCacheTag("orders")
+  revalidateTag(orderCacheTag, { expire: 0 })
+  await removeCartId()
+}
+
+/**
  * Asks the backend to re-check Cashfree and, when the payment landed,
  * complete the cart. Safe to call repeatedly: both sides are idempotent.
  */
 export async function syncCashfreePayment(
   cartId?: string
-): Promise<StorePayment> {
-  const id = cartId ?? (await getCartId())
+): Promise<StorePayment> {  const id = cartId ?? (await getCartId())
 
   if (!id) {
     return EMPTY

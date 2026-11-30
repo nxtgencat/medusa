@@ -1,6 +1,6 @@
 "use client"
 
-import { syncCashfreePayment } from "@lib/data/cashfree"
+import { syncCashfreePayment, clearCompletedCart } from "@lib/data/cashfree"
 import { HttpTypes } from "@medusajs/types"
 import { Button } from "@modules/common/components/ui"
 import { useParams, useRouter } from "next/navigation"
@@ -105,6 +105,7 @@ const CashfreePaymentButton = ({
         const payment = await syncCashfreePayment(cart.id)
 
         if (payment.state === "paid" && payment.order_id) {
+          await clearCompletedCart()
           router.push(`/${countryCode}/order/${payment.order_id}/confirmed`)
           return
         }

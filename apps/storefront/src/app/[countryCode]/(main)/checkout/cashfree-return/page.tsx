@@ -1,7 +1,9 @@
 import { syncCashfreePayment, retrievePaymentState } from "@lib/data/cashfree"
 import { retrieveCart } from "@lib/data/cart"
+import { getCacheTag, removeCartId } from "@lib/data/cookies"
 import { Heading, Text } from "@modules/common/components/ui"
 import { Metadata } from "next"
+import { revalidateTag } from "next/cache"
 import { redirect } from "next/navigation"
 
 export const metadata: Metadata = {
@@ -37,6 +39,12 @@ export default async function CashfreeReturnPage(props: {
   const payment = await syncCashfreePayment(cart.id)
 
   if (payment.state === "paid" && payment.order_id) {
+    // The cart is now an order. Clear its cookie and cache exactly as the COD
+    // path does, so the header stops showing a cart that no longer exists.
+    const orderCacheTag = await getCacheTag("orders")
+    revalidateTag(orderCacheTag, { expire: 0 })
+    await removeCartId()
+
     redirect(`/${countryCode}/order/${payment.order_id}/confirmed`)
   }
 
