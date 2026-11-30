@@ -75,6 +75,12 @@ describe("cashfree status mapping", () => {
         order_status: "ACTIVE",
         payments: [{ payment_status: "NOT_ATTEMPTED" }],
       })
+    ).toBe("failed")
+  })
+
+  it("keeps a never-attempted order with no attempts as pending", () => {
+    expect(
+      toSessionStatus({ order_status: "ACTIVE", payments: [] })
     ).toBe("pending_authorization")
   })
 

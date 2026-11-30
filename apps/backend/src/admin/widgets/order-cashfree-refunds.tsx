@@ -16,6 +16,7 @@ type RefundCap = {
   refunded: number
   cap: number
   offer_difference: number
+  order_amount: number
   refunds: Array<{
     refund_id: string
     amount: number
@@ -62,6 +63,14 @@ const OrderCashfreeRefundsWidget = ({
       <div className="grid grid-cols-2 gap-4 px-6 py-4">
         <div>
           <Text size="small" leading="compact" className="text-ui-fg-subtle">
+            Order total
+          </Text>
+          <Text size="small" leading="compact" weight="plus">
+            {money(data.order_amount)}
+          </Text>
+        </div>
+        <div>
+          <Text size="small" leading="compact" className="text-ui-fg-subtle">
             Collected by Cashfree
           </Text>
           <Text size="small" leading="compact" weight="plus">
@@ -84,16 +93,6 @@ const OrderCashfreeRefundsWidget = ({
             {money(data.cap)}
           </Text>
         </div>
-        {data.offer_difference > 0 && (
-          <div>
-            <Text size="small" leading="compact" className="text-ui-fg-subtle">
-              Offer-funded
-            </Text>
-            <Text size="small" leading="compact" weight="plus">
-              {money(data.offer_difference)}
-            </Text>
-          </div>
-        )}
       </div>
       {data.offer_difference > 0 && (
         <div className="px-6 py-4">

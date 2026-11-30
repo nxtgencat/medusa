@@ -7,9 +7,21 @@ import {
 } from "../lib/cashfree/resolve-payment-state"
 import { toSessionStatus } from "../lib/cashfree/status"
 
-const MIN_AGE_MS = 2 * 60 * 1000
+const DEFAULT_MIN_AGE_MS = 2 * 60 * 1000
 const MAX_AGE_MS = 24 * 60 * 60 * 1000
 const BATCH_SIZE = 50
+
+/**
+ * Sessions younger than this are skipped: a customer may be mid-payment, and
+ * the webhook is still the fast path. It is overridable so the recovery path
+ * can be exercised deliberately.
+ */
+function minAgeMs(): number {
+  const configured = Number(process.env.CASHFREE_RECONCILE_MIN_AGE_MS)
+  return Number.isFinite(configured) && configured >= 0
+    ? configured
+    : DEFAULT_MIN_AGE_MS
+}
 
 export const config = {
   name: "reconcile-pending-cashfree-payments",
@@ -51,10 +63,11 @@ export default async function reconcilePendingCashfreePayments(
   })
 
   const now = Date.now()
+  const minimumAge = minAgeMs()
   const due = (sessions as PendingSession[])
     .filter((session) => {
       const age = now - new Date(session.created_at).getTime()
-      return age >= MIN_AGE_MS && age <= MAX_AGE_MS && !session.payment?.id
+      return age >= minimumAge && age <= MAX_AGE_MS && !session.payment?.id
     })
     .slice(0, BATCH_SIZE)
 

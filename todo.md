@@ -214,7 +214,7 @@ Medusa `PaymentSessionStatus`: `pending` → `requires_more` → `authorized` �
 | Phase | Delivered | Verified | Remaining |
 |---|---|---|---|
 | 0 | India seed, INR pricing, storefront defaults | Fresh reset, COD order #1 at ₹1,378, ₹ formatting, single-region API | Browser click-through of every page |
-| 1 | Cashfree provider, webhook signature gate, sync route, pending states, cart lock, reconciliation job, refund cap, admin widget | **Card payment end to end through the storefront UI**: orders #4 and #5 at ₹1,378, confirmed page, captured payment, cart cleared after success. UPI order #3 captured server-side with zero stray refunds; partial ₹700 → cap ₹1,378; over-cap rejected with "Cashfree recorded ₹2,078.00 …"; bad-signature webhook rejected | Scenarios 2, 3, 7-8, 11-14, 16-17 in the browser; offer-discount case (account has a live ₹100 offer `MDS100_30823746`) |
+| 1 | Cashfree provider, webhook signature gate, sync route, pending states, cart lock, reconciliation job, refund cap, admin widget | **Card payment end to end through the storefront UI**; **real webhooks delivered through a Cloudflare tunnel** created order #6; **failure** (insufficient funds) shows the friendly reason, retry allowed, no order; **USER_DROPPED** shows "not completed", retry allowed, no order; **PENDING** shows "do not pay again", retry disabled, no order; **offer applied** (cart ₹2,078, charged ₹1,978) records ₹2,078 captured and caps refunds at ₹1,978, shown in the admin widget; **cart edit blocked** while pending; **webhook never arrives** recovered by the reconciliation job into order #10 | Scenario 7's out-of-order variant; two-tab; browser-closed-after-pay |
 | 2 | Not started | — | Delhivery provider, calculated options, fallback |
 | 3 | Not started | — | SMTP provider, templates, subscribers |
 
@@ -228,6 +228,9 @@ Medusa `PaymentSessionStatus`: `pending` → `requires_more` → `authorized` �
 | The payment record lost its Cashfree order id after a refund | Medusa replaces `payment.data` with the provider's response wholesale | The refund response spreads the previous data back in |
 | A paid order was classified as still settling | `GET /orders/{id}` omits the `payments` array, so "no successful attempt" was indistinguishable from "not loaded" | A PAID order with unloaded attempts is captured; the client now also loads attempts so a genuinely pending one stays pending |
 | The cart survived a successful Cashfree payment | The return page redirected to the confirmation without clearing the cart cookie, so the header still showed "Cart (1)" and the cart page showed a purchased item | The return page and the pay button now clear the cart cookie and revalidate the order cache, exactly as the COD `placeOrder` path does |
+| The cart guard never blocked anything | `refreshPaymentCollectionForCartWorkflow` loads a cart with only payment-session **ids**, so the guard's `provider_id` lookup found nothing and every edit was allowed. An edit deletes the session, losing a payment that may still settle | The guard now loads the session rows itself before deciding |
+| A never-attempted UPI link looked like a payment in flight | `NOT_ATTEMPTED` was treated as "still settling", so a customer who never submitted anything saw "do not pay again" | No submitted attempt on an ACTIVE order is now `failed`, which is retryable |
+| The offer-funded refund cap was wrong | Cashfree keeps `order_amount` at the cart total and records the real charge in `payment_amount`; the cap read `order_amount`, so an admin could refund more than was ever collected | `collectedFrom` reads `payment_amount` from the successful attempt and reports the offer difference separately |
 
 ### Card testing note
 

@@ -41,12 +41,55 @@ type CartLike = {
   id: string
   completed_at?: string | null
   payment_collection?: {
+    id?: string
     payment_sessions?: Array<{
-      provider_id: string
-      status: string
+      id?: string
+      provider_id?: string
+      status?: string
       data?: { cashfree_order_id?: string } | null
     }>
   } | null
+}
+
+type CashfreeSessionRow = {
+  id: string
+  provider_id: string
+  data?: { cashfree_order_id?: string } | null
+}
+
+/**
+ * The refresh workflow loads a cart with only session ids, so the provider and
+ * its Cashfree order id have to be read here. Without this the guard sees no
+ * Cashfree session at all and silently allows the edit.
+ */
+async function loadCashfreeSessions(
+  container: MedusaContainer,
+  cart: CartLike
+): Promise<CashfreeSessionRow[]> {
+  const inline = (cart.payment_collection?.payment_sessions ?? []).filter(
+    (session) => session.provider_id
+  ) as CashfreeSessionRow[]
+
+  if (inline.length) {
+    return inline
+  }
+
+  const sessionIds = (cart.payment_collection?.payment_sessions ?? [])
+    .map((session) => session.id)
+    .filter((id): id is string => Boolean(id))
+
+  if (!sessionIds.length) {
+    return []
+  }
+
+  const query = container.resolve("query")
+  const { data } = await query.graph({
+    entity: "payment_session",
+    fields: ["id", "provider_id", "data"],
+    filters: { id: sessionIds },
+  })
+
+  return data as CashfreeSessionRow[]
 }
 
 async function assertCartIsEditable(
@@ -59,7 +102,8 @@ async function assertCartIsEditable(
     return
   }
 
-  const session = (cart.payment_collection?.payment_sessions ?? []).find(
+  const sessions = await loadCashfreeSessions(container, cart)
+  const session = sessions.find(
     (candidate) => candidate.provider_id === CASHFREE_PROVIDER_ID
   )
 

@@ -52,6 +52,49 @@ export type CartWithPayment = {
   payment_collection?: CartPaymentCollection | null
 }
 
+/** How much cash Cashfree actually collected for an order. */
+export type CashfreeCollected = {
+  /** Sum of amounts actually paid, after Cashfree-funded offers. */
+  collected: number
+  /** Order amount as Cashfree recorded it (before its own offers). */
+  orderAmount: number
+  /** Portion funded by Cashfree offers, which cannot be refunded by us. */
+  offerDiscount: number
+}
+
+/**
+ * `order_amount` stays at the cart total even when a Cashfree offer applies;
+ * the money actually taken is `payment_amount` on the successful attempt.
+ * Reading `order_amount` would let an admin try to refund more than Cashfree
+ * ever collected.
+ */
+export function collectedFrom(order: {
+  order_amount: number
+  payments?: Array<{
+    payment_status: string
+    payment_amount?: number
+    payment_offers?: unknown
+  }>
+}): CashfreeCollected {
+  const success = (order.payments ?? []).filter(
+    (payment) => payment.payment_status === "SUCCESS"
+  )
+
+  const paid = success.reduce(
+    (total, payment) => total + Number(payment.payment_amount ?? 0),
+    0
+  )
+
+  const orderAmount = Number(order.order_amount)
+  const collected = paid > 0 ? paid : orderAmount
+
+  return {
+    collected,
+    orderAmount,
+    offerDiscount: Math.max(0, Math.round((orderAmount - collected) * 100) / 100),
+  }
+}
+
 /**
  * The customer-visible state of a cart's Cashfree payment, always read from
  * the gateway (the source of truth), never from the browser's return URL.
@@ -143,10 +186,19 @@ export async function resolveStorePaymentState({
  */
 function friendlyReason(order: CashfreeOrder): string {
   const attempt = (order.payments ?? []).find(
-    (payment) => payment.payment_status === "FAILED"
+    (payment) =>
+      payment.payment_status === "FAILED" ||
+      payment.payment_status === "USER_DROPPED"
   ) as
-    | { error_details?: { error_reason?: string; error_source?: string } }
+    | {
+        payment_status?: string
+        error_details?: { error_reason?: string; error_source?: string }
+      }
     | undefined
+
+  if (attempt?.payment_status === "USER_DROPPED") {
+    return "The payment was not completed. Your cart is saved, so you can try again."
+  }
 
   const reason = attempt?.error_details?.error_reason?.toLowerCase() ?? ""
 
@@ -154,10 +206,16 @@ function friendlyReason(order: CashfreeOrder): string {
     return "The payment did not go through because the account had insufficient funds."
   }
   if (reason.includes("declin")) {
-    return "The payment was declined by the bank. Try another method."
+    return "The payment was declined by the bank. Try another payment method."
   }
-  if (reason.includes("network") || reason.includes("timeout")) {
-    return "The payment did not go through because of a bank or network error."
+  if (reason.includes("timeout")) {
+    return "The bank did not respond in time. Your cart is saved, so you can try again."
+  }
+  if (reason.includes("cancel")) {
+    return "You cancelled the payment. Your cart is saved, so you can try again."
+  }
+  if (reason.includes("network")) {
+    return "The payment did not go through because of a network error at the bank."
   }
 
   return "The payment did not go through. Your cart is saved, so you can try again."

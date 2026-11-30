@@ -5,6 +5,7 @@ import {
 } from "../../../../../lib/cashfree/signature"
 import {
   CASHFREE_PROVIDER_ID,
+  collectedFrom,
   createCashfreeClientFromEnv,
 } from "../../../../../lib/cashfree/resolve-payment-state"
 
@@ -81,7 +82,8 @@ export async function GET(
     client.listRefunds(cashfreeOrderId),
   ])
 
-  const collected = Number(gatewayOrder.order_amount)
+  const collected = collectedFrom(gatewayOrder).collected
+  const offerDiscount = collectedFrom(gatewayOrder).offerDiscount
   const cap = computeRefundCap({
     collectedAmount: collected,
     refunds: refunds.map((refund) => ({
@@ -96,10 +98,8 @@ export async function GET(
     refunded: Math.round((collected - cap) * 100) / 100,
     cap,
     /** Funded by a Cashfree offer, so it cannot go back through the gateway. */
-    offer_difference: Math.max(
-      0,
-      Math.round((Number(order.total) - collected) * 100) / 100
-    ),
+    offer_difference: offerDiscount,
+    order_amount: collectedFrom(gatewayOrder).orderAmount,
     refunds: refunds.map((refund) => ({
       refund_id: refund.refund_id,
       amount: Number(refund.refund_amount),

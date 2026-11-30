@@ -26,6 +26,7 @@ import type {
   UpdatePaymentOutput,
   WebhookActionResult,
 } from "@medusajs/framework/types"
+import { collectedFrom } from "../../lib/cashfree/resolve-payment-state"
 import {
   canStartNewAttempt,
   toPaymentSessionStatus,
@@ -302,7 +303,7 @@ class CashfreePaymentService extends AbstractPaymentProvider<CashfreeOptions> {
       this.client_.fetchOrder(order.order_id),
     ])
 
-    const collected = Number(freshOrder.order_amount)
+    const collected = collectedFrom(freshOrder).collected
     const otherRefunds = refunds.map((refund) => ({
       amount: Number(refund.refund_amount),
       status: refund.refund_status,

@@ -66,11 +66,16 @@ export function toSessionStatus(order: CashfreeOrderLike): ResolvedSessionStatus
   // ACTIVE: the customer may still be at the gateway, or a bank debit may
   // still be settling. Only call it failed when every attempt so far failed.
   const attempts = payments.filter((p) => p.payment_status !== "NOT_ATTEMPTED")
-  const allFailed =
-    attempts.length > 0 &&
-    attempts.every(
-      (p) => p.payment_status === "FAILED" || p.payment_status === "USER_DROPPED"
-    )
+
+  // A link/collect attempt that was created but never submitted is not a
+  // payment in flight; the customer can start another one right away.
+  if (!attempts.length) {
+    return payments.length ? "failed" : "pending_authorization"
+  }
+
+  const allFailed = attempts.every(
+    (p) => p.payment_status === "FAILED" || p.payment_status === "USER_DROPPED"
+  )
 
   return allFailed ? "failed" : "pending_authorization"
 }
