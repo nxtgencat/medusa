@@ -1,5 +1,5 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { MedusaError } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows"
 import {
@@ -18,17 +18,21 @@ export type SyncInput = z.infer<typeof SyncSchema>
 /**
  * POST /store/cashfree/sync
  *
- * Called when the customer returns from the gateway, and by the storefront
- * while it waits on a pending payment. It checks Cashfree (the source of
- * truth) and, when paid, completes the cart idempotently. A webhook racing
- * with this request is fine: whoever wins creates the order, the other sees
- * it already exists.
+ * Called when the customer returns from the gateway and while the storefront
+ * waits on a pending payment. It asks Cashfree (the source of truth) for the
+ * real state and, when the payment was captured, completes the cart.
+ *
+ * Completion is serialized by Medusa's own cart lock, so a webhook, this
+ * request and the reconciliation job can all run at once and still produce
+ * exactly one order. When the order already exists the response simply
+ * reports it.
  */
 export async function POST(
   req: MedusaRequest<SyncInput>,
   res: MedusaResponse
 ): Promise<void> {
   const { cart_id: cartId } = SyncSchema.parse(req.body ?? {})
+  const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER)
 
   const cart = await loadCartForPaymentState(req.scope, cartId)
 
@@ -49,38 +53,40 @@ export async function POST(
     return
   }
 
-  const orderId = await completeCartOnce(req, cartId)
+  const orderId = await completeCartOnce(req, cartId, logger)
 
   res.json({ payment: { ...payment, order_id: orderId } })
 }
 
 /**
- * Completion is idempotent: Medusa serializes cart completion with a lock,
- * and a failure may simply mean a concurrent webhook already created the
- * order. Both outcomes end in the same order id.
+ * Runs completion once, tolerating the two ways a concurrent caller wins:
+ * the workflow reports a conflict, or the cart is already completed and Medusa
+ * returns the existing order. Both resolve to the same order id.
  */
 async function completeCartOnce(
   req: MedusaRequest,
-  cartId: string
+  cartId: string,
+  logger: { info: (m: string) => void; warn: (m: string) => void }
 ): Promise<string | undefined> {
+  let orderId: string | undefined
+
   try {
     const { result } = await completeCartWorkflow(req.scope).run({
-      input: { cart_id: cartId },
+      input: { id: cartId },
     })
-
-    if (result?.id) {
-      req.scope.resolve<{ info: (message: string) => void }>(
-        "logger"
-      ).info(`Cashfree sync completed cart ${cartId} into order ${result.id}`)
-      return result.id
-    }
+    orderId = result?.id
   } catch (error) {
-    req.scope
-      .resolve<{ warn: (message: string) => void }>("logger")
-      .warn(
-        `Cashfree sync could not complete cart ${cartId}: ${(error as Error).message}`
-      )
+    // A concurrent completion owns this cart; the order is read below.
+    logger.warn(
+      `Cashfree sync completion deferred for cart ${cartId}: ${(error as Error).message}`
+    )
   }
 
-  return (await findOrderForCart(req.scope, cartId)) ?? undefined
+  const resolved = orderId ?? (await findOrderForCart(req.scope, cartId))
+
+  if (resolved) {
+    logger.info(`Cashfree sync resolved cart ${cartId} to order ${resolved}`)
+  }
+
+  return resolved ?? undefined
 }

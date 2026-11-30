@@ -229,7 +229,13 @@ class CashfreePaymentService extends AbstractPaymentProvider<CashfreeOptions> {
 
   /**
    * Order cancellation: a dead gateway order is left alone, an ACTIVE one is
-   * terminated so it can never be paid, and a PAID one is refunded in full.
+   * terminated so it can never be paid.
+   *
+   * A PAID order is deliberately NOT refunded here. Medusa calls this method
+   * both for a real order cancellation and as compensation when cart
+   * completion fails, and in the compensation case the money may already back
+   * a successfully created order. Refunds only ever happen through the
+   * explicit `refundPayment` flow, so money is never returned implicitly.
    */
   async cancelPayment(
     input: CancelPaymentInput
@@ -252,13 +258,8 @@ class CashfreePaymentService extends AbstractPaymentProvider<CashfreeOptions> {
     }
 
     if (order.order_status === "PAID") {
-      const refund = await this.client_.createRefund(order.order_id, {
-        refundId: `cancel_${order.order_id}`,
-        amount: Number(order.order_amount),
-        note: "Order cancelled",
-      })
-      this.logger_.info(
-        `Cashfree refund ${refund.refund_id} (${refund.refund_status}) for cancelled order ${order.order_id}`
+      this.logger_.warn(
+        `Cashfree order ${order.order_id} is paid; a refund must be issued explicitly from the admin.`
       )
     }
 
