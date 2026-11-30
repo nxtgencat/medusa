@@ -1,0 +1,216 @@
+# India-only Medusa store: Cashfree + Delhivery + transactional email
+
+Branch: `feature/india-cashfree-delhivery-email` (never merged to `main`).
+
+## Decisions (made from docs and verified sandbox calls, not assumption)
+
+| # | Decision | Evidence |
+|---|---|---|
+| D1 | Delhivery rating is charged at **actual Delhivery cost** (`total_amount`), not a markup. | Delhivery charges API returns `total_amount` incl. GST; the cart's shipping price is what the merchant passes through. Configurable via `DELHIVERY_RATE_MARKUP_PERCENT` (default 0). |
+| D2 | Delhivery fallback: **flat rate**, never hide the option or throw. | `fulfillmentModuleService.calculateShippingOptionsPrices` uses `promiseAll`, so a throw fails *every* option for that cart and blocks checkout. A flat fallback keeps checkout alive. Flat rate comes from env (`DELHIVERY_FALLBACK_SURFACE_AMOUNT` / `_EXPRESS_`), surfaced in the API response so the storefront can label it. |
+| D3 | Pending-payment recovery: **return-URL reconciliation** + **one bounded scheduled job** (`jobs/reconcile-pending-cashfree-payments.ts`) + webhook. | Buying item: no custom order state. Medusa v2.23 natively models "order created, payment not yet authorized" (`pending_authorization`), so there is no need for a custom state. |
+| D4 | **Orders are created on `pending_authorization`, never blocked on "pending".** | `authorizePaymentSessionStep` returns `null` for `pending_authorization` and `completeCartWorkflow` proceeds to create the order; the native `processPaymentWorkflow` later authorizes + captures when the webhook lands. This satisfies "cart completion must be idempotent, webhook and return page may both try" with far less custom code than blocking the cart. |
+| D5 | Cart editing while pending is **blocked by a workflow hook**, not a new state. | Adding `refreshPaymentCollectionForCartWorkflow`'s `validate` hook: if the cart's payment collection has a session whose Cashfree order is PAID or still ACTIVE (pending), throw a `MedusaError` telling the customer to finish or let the attempt expire. Guards items, shipping, address and promotions at once because every one of those workflows refreshes the payment collection. |
+| D6 | One Cashfree order per Medusa payment session, id = `mds_<paymentSessionId>`. | `createPaymentSession` passes `context.idempotency_key = paymentSession.id`; `initiatePayment` also receives `data.session_id`. Both are deterministic, so a retried/duplicated call reuses the same Cashfree order. Verified: Cashfree accepts `order_id`+`order_tags`. |
+| D7 | Webhook signature: HMAC-SHA256 over `timestamp + rawBody`, base64, compared in constant time; **reject** on failure. | Cashfree docs. Uses `express` raw body (`req.rawBody`), which Medusa's `/hooks/payment/[provider]` route already forwards. |
+| D8 | Refund cap = Cashfree's **collected** amount (`order_amount` minus Cashfree offers) minus refunds already issued/pending, read live from Cashfree. | Cashfree rejects `refund_amount` > collected. Verified: `GET /pg/orders/{id}` returns `order_amount`; payments carry `payment_amount`. |
+| D9 | Refunds are created `STANDARD`; `PENDING` is recorded, `SUCCESS` flips Medusa's refund to succeeded, `FAILED`/`CANCELLED` surfaces as a failed refund. | Cashfree refund statuses. Medusa's `refundPayment` marks the refund succeeded when the provider call returns, so the provider must resolve the outcome before returning where possible. |
+| D10 | Tax: `tp_system` (flat-rate) with a **0% default rate** for `in`, because Indian GST is destination-state based and the brief excludes GST breakdown logic. | Region metadata drives what the storefront shows; no GST split. |
+| D11 | Calculated weight = `max(actual_weight, volumetric_weight)` per item, summed; volumetric divisor **5000** cm³/kg (Delhivery's own divisor, returned in the rate response). | Verified: rate API returns `"divisor": 5000`. |
+| D12 | Delhivery cached 5 min via Medusa's Cache Module (`Modules.CACHE`), keyed by mode + PIN + destination PIN + chargeable grams + payment mode. | Delhivery's rate API is metered; the 5-minute TTL keeps a checkout session's prices stable. |
+| D13 | Email transport: minimal custom SMTP notification provider on **Nodemailer**, registered for `email` only. | No maintained Medusa v2 SMTP provider exists on npm; `@medusajs/notification-local` only logs. Swappable by changing `providers[]` in `medusa-config.ts`. |
+| D14 | Emails are triggered from **subscribers** only, and are de-duplicated on `(template, resource_id)` via the notification module's `idempotency_key`. | Medusa notifications take an idempotency key, so webhook retries never duplicate a mail. |
+| D15 | Cashfree offers: Medusa records the **full cart total** as captured; Cashfree's `order_amount` (net of offer) is stored only as provider metadata and used solely for the refund cap. | Brief requirement. No shortfall states. |
+
+## Cashfree status mapping (verified against docs + sandbox)
+
+| Cashfree `order_status` | Cashfree `payment_status` | Provider `authorizePayment` | Provider webhook action (`getWebhookActionAndData`) | Medusa result |
+|---|---|---|---|---|
+| `PAID` | `SUCCESS` | `captured` (data marks `captured: true`) | `captured` | Payment authorized + captured, cart completes, order created |
+| `ACTIVE` | none yet | `pending_authorization` | `pending` | Order created with `pending_authorization`; email "payment processing" |
+| `ACTIVE` | `PENDING` (UPI/bank late auth) | `pending_authorization` | `pending` | Same; webhook later promotes |
+| `EXPIRED` | — | `canceled` when re-checked | `canceled` | Session cancelable, customer retries |
+| `TERMINATED` | — | `canceled` | `canceled` | Retry allowed |
+| `PAID` via refund fully reversed | — | `captured` stays | — | Refund flow, not payment flow |
+| — | `FAILED` | `error`/throws on authorize | `failed` | Cart stays open, retry allowed |
+| — | `USER_DROPPED` | `pending_authorization` (may still settle) | `pending` | Cart stays open, retry allowed after `TERMINATED` |
+| webhook `REFUND_STATUS_WEBHOOK` | refund `SUCCESS` | — | `not_supported` (handled by subscriber) | Medusa refund marked succeeded |
+| webhook `REFUND_STATUS_WEBHOOK` | refund `FAILED`/`CANCELLED` | — | `not_supported` | Refund marked failed, admin sees it |
+
+Medusa `PaymentSessionStatus`: `pending` → `requires_more` → `authorized` → `captured`, plus `canceled`, `error`, `pending_authorization`.
+
+## Custom code inventory (everything else is a Medusa primitive)
+
+| File | Why no primitive exists |
+|---|---|
+| `src/modules/cashfree/{service,client}.ts` | Payment provider interface, no maintained v2 Cashfree provider (npm's `medusa-payment-cashfree` is Medusa v1, 2022) |
+| `src/modules/delhivery/{service,client}.ts` | Fulfillment provider interface, no Delhivery provider on npm at all |
+| `src/modules/notification-smtp/service.ts` + email layout | Notification provider interface; no maintained v2 SMTP provider |
+| `src/subscribers/*.ts` (one per event class) | Medusa ships no customer emails |
+| `src/jobs/reconcile-pending-cashfree-payments.ts` | Medusa ships no reconciliation for a provider's lost webhooks |
+| `src/workflows/validate-cart-not-awaiting-payment.ts` (hook on `refreshPaymentCollectionForCartWorkflow`) | Medusa has no "cart locked while a gateway attempt may settle" rule |
+| `src/api/store/carts/[id]/payment-status/route.ts` | Storefront needs live gateway status for the pending/pay screens; no store route exposes a provider's live status |
+| `src/api/store/cashfree/return/route.ts` | Cashfree's browser return needs a server-side source-of-truth check; Medusa's webhook route only accepts POST from the gateway |
+| Admin widget `src/admin/widgets/order-cashfree-refund-cap.tsx` | Surfaces the refund cap and the non-refundable offer difference in the order screen |
+| Storefront: `modules/checkout/components/cashfree-payment` + payment-state handling in `payment-button`/`review`/`payment` | Checkout UI for the new provider and its states |
+| Phase 0 seed + env edits | Brief explicitly asks to edit the seed in place |
+
+## Phase 0: India baseline
+
+### Seed (edit `apps/backend/src/migration-scripts/initial-data-seed.ts` in place)
+- [ ] Store: `supported_currencies: [{ inr, is_default: true }]` only; name "Kurnool Store" is *not* required — keep "Default Store".
+- [ ] Region: `India`, `inr`, countries `["in"]`, `payment_providers: ["pp_system_default"]` (Cashfree added in Phase 1), metadata = `DEFAULT_REGION_STORE_POLICIES` with INR-realistic values (`shipping_rate: 79`).
+- [ ] Tax region: `in` → `tp_system`; the default rate is created at 0% (documented trade-off).
+- [ ] Stock location: `Kurnool Warehouse`, address from the brief (`Ucon Plaza 40/384, Flat No 10 & 11, 2nd Floor, Park Road, Kurnool, Andhra Pradesh 518001, India`, `country_code: "IN"`, `province: "Andhra Pradesh"`, `postal_code: "518001"`, phone `+91 90000 00000`).
+- [ ] Fulfillment set `Kurnool Warehouse delivery`, service zone `India` with geo zone `in` only.
+- [ ] Shipping options: one placeholder **flat** INR option `Standard Shipping` (`₹79`), `manual_manual`, replaced by Delhivery in Phase 2. Express removed (Delhivery will add it).
+- [ ] Categories/options/handles unchanged (storefront routes rely on them).
+- [ ] Prices: whole rupees, realistic Indian DTC values. `T-Shirt ₹1,299`, `Sweatshirt ₹2,499`, `Sweatpants ₹1,999`, `Shorts ₹1,499` — all variants of a product share its price.
+- [ ] Every variant: `weight: 300` (grams — Medusa stores weight in grams), `length: 20`, `width: 15`, `height: 5` (cm).
+- [ ] Inventory levels unchanged.
+- [ ] `seed-demo-products.ts`: prices become INR whole rupees (`199 + 50*n` range), weights stay 300 g, add the same default dimensions.
+
+### Env / storefront
+- [ ] `apps/storefront/.env.template`: `NEXT_PUBLIC_DEFAULT_REGION=in`; keep other vars.
+- [ ] `apps/storefront/src/middleware.ts` fallback default `in` instead of `dk`.
+- [ ] `src/lib/data/regions.ts` fallback `regionMap.get("in")` instead of `"us"`.
+- [ ] `src/lib/util/money.ts`: default locale `en-IN` so `₹1,299` renders Indian-style.
+- [ ] `src/lib/constants.tsx`: Cashfree provider entry (Phase 1) and INR in `noDivisionCurrencies`? **No** — INR has paise; Medusa stores rupees as-is, so no division. Leave the list alone.
+- [ ] Confirm country selector renders a single option and checkout address form works with `in` only (Playwright).
+- [ ] `apps/backend/.env.template`: add `CASHFREE_*`, `DELHIVERY_*`, `SMTP_*` placeholders in later phases (each phase adds its own).
+
+### Scenarios / edge cases (Phase 0)
+1. Fresh `db:migrate` + seed succeeds from an empty database.
+2. Storefront shows ₹ prices, India only, no EUR/USD anywhere.
+3. Country selector shows only India.
+4. COD checkout completes end to end; admin shows the order.
+5. Cart totals in INR at every step.
+6. Product/variant pages still work (handles preserved).
+7. Admin region tax/provider lists show India/INR only.
+8. Admin product edit form shows weight/dimensions (needed by Phase 2).
+9. `/store/regions` returns exactly one region with one country.
+10. Baseline test suite still passes.
+
+## Phase 1: Cashfree
+
+### Files
+- `src/modules/cashfree/client.ts` — fetch wrapper: base URL by env, `x-api-version: 2026-01-01` (2026-01-01 per skills; verified live), timeouts (10 s), bounded retries with backoff on 429/5xx, `RETRY` on network only.
+- `src/modules/cashfree/service.ts` — `AbstractPaymentProvider<CashfreeOptions>`.
+- `src/modules/cashfree/index.ts`.
+- `src/lib/cashfree-status.ts` — one source of truth for status mapping and for `isTerminalPaymentStatus`.
+- `medusa-config.ts` — register both providers.
+- Env: `CASHFREE_ENVIRONMENT`, `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET`, `CASHFREE_RETURN_URL`, `CASHFREE_WEBHOOK_URL` (derived), `CASHFREE_API_VERSION` default `2026-01-01`.
+
+### Method mapping
+| Medusa method | Cashfree call |
+|---|---|
+| `initiatePayment` | `POST /pg/orders` (deterministic `order_id`, `order_tags.session_id`, `order_meta.return_url` + `notify_url`), returns `{ id: order_id, data: { cashfree_order_id, payment_session_id, order_amount, ...} }` |
+| `updatePayment` | `GET /pg/orders/{id}`; if `ACTIVE` and amount changed → `PATCH /pg/orders/{id}`; if `PAID` return captured data; if terminal → new order id |
+| `deletePayment` | `PATCH /pg/orders/{id}` `order_status: TERMINATED` (only if `ACTIVE`) |
+| `authorizePayment` | `GET /pg/orders/{id}` → map to `captured` / `pending_authorization` / `canceled` / throw on failure |
+| `capturePayment` | No-op (Cashfree captures on success) → returns stored data |
+| `cancelPayment` | `GET` then `PATCH … TERMINATED` when `ACTIVE`; refund if `PAID` |
+| `refundPayment` | Collected-amount cap check → `POST /pg/orders/{id}/refunds` with `refund_id = idempotency_key` |
+| `retrievePayment` | `GET /pg/orders/{id}` → `{ data }` |
+| `getPaymentStatus` | `GET /pg/orders/{id}` → `PaymentSessionStatus` |
+| `getWebhookActionAndData` | verify → `GET` order → action + `session_id` (from `order_tags.session_id`) |
+
+### Storefront
+- `modules/checkout/components/cashfree-payment/index.tsx` — mounts Cashfree Drop-in v3 with `paymentSessionId` from the session data; on resolve calls a server action that re-checks status and completes the cart.
+- `lib/data/cashfree.ts` — server actions: `retrieveCashfreeSessionData`, `syncCashfreePayment`, `retrievePaymentState`.
+- `components/payment-button/index.tsx` — `CashfreePaymentButton` branch.
+- `components/payment/index.tsx` — Cashfree needs no "enter details" step.
+- `components/review/index.tsx` — render the payment state panel (pending / failed / expired / success).
+- `lib/constants.tsx` — `isCashfree`, provider title/icon.
+
+### Scenarios / edge cases (Phase 1)
+1. Success (UPI `testsuccess@gocash`) → order, captured payment, confirmation page.
+2. Failure (UPI `testfailure@gocash`) then retry succeeds → one order, one payment.
+3. User closes the modal without paying → cart open, retry allowed, no order.
+4. Pending → success (simulated slow UPI via `testsuccess@gocash` on a bank flow).
+5. Pending → failure.
+6. Webhook never arrives → return-URL sync completes; if the browser is also closed, the scheduled job completes it within its window.
+7. Duplicate webhook → one order; out-of-order (FAILED after SUCCESS) → no regression; invalid signature → 400 and no state change.
+8. Offer applied at Cashfree (₹1000 cart, ₹900 collected) → order `paid`, payment amount ₹1000, metadata carries ₹900.
+9. Full refund; partial refund; failed refund; two partial refunds summing to the cap.
+10. Offer case: ₹900 succeeds, ₹900.01 rejected with the admin message, cumulative partials respect the cap.
+11. Admin cancels a prepaid order with refund (normal and offer-discounted).
+12. Admin screens: payment state, capture, refund list, order status after each scenario.
+13. Refresh / back / reopen at every stage: never a duplicate charge.
+14. Two tabs on one cart: second tab sees the pending state, no second Cashfree order.
+15. Cart edit while pending → blocked with a clear message.
+16. Browser closed after paying → webhook creates the order.
+17. Every state in the storefront message table renders its message + action.
+18. COD unchanged.
+
+## Phase 2: Delhivery
+
+### Files
+- `src/modules/delhivery/client.ts` — token auth (`Authorization: Token …`), timeouts, retries, 429 handling.
+- `src/modules/delhivery/service.ts` — `AbstractFulfillmentProviderService`.
+- `src/modules/delhivery/index.ts`.
+- `src/lib/delhivery-weight.ts` — chargeable weight (pure function, unit-tested).
+- Seed: two calculated options (Surface `S`, Express `E`), `provider_id: fp_delhivery_delhivery`.
+- Env: `DELHIVERY_TOKEN`, `DELHIVERY_BASE_URL`, `DELHIVERY_PICKUP_PINCODE`, `DELHIVERY_FALLBACK_SURFACE_AMOUNT`, `DELHIVERY_FALLBACK_EXPRESS_AMOUNT`, `DELHIVERY_RATE_MARKUP_PERCENT`.
+
+### Behavior
+- `getFulfillmentOptions` → Surface + Express descriptors (`md: S|E`).
+- `canCalculate` → true for both.
+- `validateOption` → requires `md` ∈ {S, E}.
+- `calculatePrice` → PIN serviceability (`/c/api/pin-codes/json/`), then rate (`/api/kinko/v1/invoice/charges/.json`), cache 5 min, fallback flat amount with `fallback: true` in the response. **Never throws.**
+- `validateFulfillmentData` → passes through `awb`/tracking the admin enters.
+- `createFulfillment` → no Delhivery API call (manual fulfilment); stores `awb` from `additional_data` if present.
+- `cancelFulfillment` → no API call.
+- Documents/returns → empty results.
+- Storefront: unserviceable PIN → options have no amount → radios disabled + message.
+
+### Scenarios / edge cases
+1. Surface and Express both priced for Kurnool → Bengaluru.
+2. Light cart (1 × 300 g).
+3. Heavy cart (5 × 300 g).
+4. Volumetric-dominant cart (variant dimensions edited in admin to 60×40×30 → 14.4 kg volumetric).
+5. Unserviceable PIN `999999` → no price, message, no crash.
+6. Delhivery timeout (`DELHIVERY_BASE_URL` pointed at a black hole) → fallback price.
+7. Rate-limit response (503/429) → fallback after bounded retries.
+8. COD checkout with Delhivery rates.
+9. Cashfree checkout with Delhivery rates.
+10. Admin creates a fulfillment, enters AWB, marks shipped and delivered.
+
+## Phase 3: Email
+
+### Files
+- `src/modules/notification-smtp/{index,service}.ts` — Nodemailer transport, verify at boot (log only).
+- `src/lib/email/{layout,render,types,templates/*}.ts` — one base layout, plain-text alternative.
+- `src/subscribers/email-order-placed.ts`, `email-payment-state.ts`, `email-order-canceled.ts`, `email-fulfillment.ts`, `email-return.ts`, `email-refund.ts`.
+- `medusa-config.ts` — notification module with the SMTP provider for `email` and the local provider for `feed`.
+- Env: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
+
+### Templates
+`order-placed`, `payment-pending`, `payment-failed`, `order-canceled`, `shipment-created`, `order-delivered`, `return-requested`, `return-received`, `refund-issued`.
+
+### Scenarios
+1. Order placed (COD) → one email with items, totals, address, method, status.
+2. Order placed (Cashfree success) → same, payment status "Paid".
+3. Pending payment → "processing" email, no "failed" email.
+4. Failed payment → failure email with retry link; no "pending" and "failed" both for one attempt.
+5. Cancelled → email with refund note when prepaid.
+6. Shipped with AWB → tracking link; partial shipment lists only its items.
+7. Delivered → confirmation + help text.
+8. Return requested and received.
+9. Refund issued → amount, method, timeline; offer case states the collected amount clearly.
+10. Webhook replay → no duplicate email.
+11. SMTP failure → order/payment/fulfilment unaffected, error logged.
+
+## Baseline record (before Phase 0)
+
+| Check | Result |
+|---|---|
+| Backend test suite | No test files exist yet (`test:unit`, `test:integration:*` match nothing). Adding unit tests in Phase 1/2 means the suite becomes meaningful. |
+| Storefront test suite | None by design. |
+| Click-through | Deferred until the seed runs (DB was empty — container was absent, recreated fresh). Behaviour recorded per phase. |
+
+## Open items to report at the end
+- Cashfree refuses to publish a "pending UPI later succeeds" simulation in sandbox; documented if the sandbox cannot produce it.
+- Cashfree offer refund behaviour verified by simulation only.
+- Delhivery rate limits are not published numerically; bounded retries + 5-min cache + fallback are the mitigation.
+- Offer-funded difference is not refundable through the gateway, by design.

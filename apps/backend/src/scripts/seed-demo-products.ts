@@ -79,6 +79,12 @@ const IMAGES = [
   'https://medusa-public-images.s3.eu-west-1.amazonaws.com/coffee-mug.png',
 ]
 
+/** India only: every demo product is priced in whole rupees. */
+const CURRENCY_CODE = 'inr'
+
+/** Default parcel size (cm) matching the initial seed's variants. */
+const DEFAULT_DIMENSIONS = { length: 20, width: 15, height: 5 }
+
 type SharedOption = { id: string; title: string; values: string[] }
 
 export default async function seedDemoProducts({ container }: ExecArgs) {
@@ -131,6 +137,13 @@ export default async function seedDemoProducts({ container }: ExecArgs) {
     throw new MedusaError(
       MedusaError.Types.NOT_FOUND,
       'The store has no supported currencies.'
+    )
+  }
+
+  if (!currencyCodes.includes(CURRENCY_CODE)) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_FOUND,
+      `The store does not support ${CURRENCY_CODE}. Run the initial data seed first.`
     )
   }
 
@@ -280,7 +293,8 @@ export default async function seedDemoProducts({ container }: ExecArgs) {
     const chosenTags = pickSome(allTags, 3)
     const chosenCategories = pickSome(categories, 2)
     const thumbnail = pick(IMAGES)
-    const basePrice = 10 + Math.floor(random() * 90)
+    // Whole rupees, spread across a realistic DTC range.
+    const basePrice = 199 + Math.floor(random() * 21) * 50
 
     products.push({
       title,
@@ -290,7 +304,7 @@ export default async function seedDemoProducts({ container }: ExecArgs) {
       status: ProductStatus.PUBLISHED,
       thumbnail,
       images: [{ url: thumbnail }],
-      weight: 300 + Math.floor(random() * 500),
+      weight: 300 + Math.floor(random() * 200),
       shipping_profile_id: shippingProfile.id,
       collection_id: collection?.id,
       tag_ids: chosenTags.map((tag) => tag.id as string),
@@ -301,10 +315,8 @@ export default async function seedDemoProducts({ container }: ExecArgs) {
         title: Object.values(combination).join(' / '),
         sku: `${handle.toUpperCase()}-${Object.values(combination).join('-').toUpperCase()}`,
         options: combination,
-        prices: currencyCodes.map((currency_code) => ({
-          amount: basePrice,
-          currency_code,
-        })),
+        ...DEFAULT_DIMENSIONS,
+        prices: [{ amount: basePrice, currency_code: CURRENCY_CODE }],
       })),
     })
   }
