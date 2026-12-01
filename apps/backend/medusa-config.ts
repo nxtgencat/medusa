@@ -85,6 +85,35 @@ module.exports = defineConfig({
         ],
       },
     },
+    {
+      resolve: '@medusajs/medusa/notification',
+      options: {
+        providers: [
+          // Swapping the transport (Resend, Postmark, SES, a mail catcher) is a
+          // change to these options only; the subscribers and templates stay.
+          {
+            resolve: './src/modules/notification-smtp',
+            id: 'smtp',
+            options: {
+              channels: ['email'],
+              host: process.env.SMTP_HOST,
+              port: numberFromEnv(process.env.SMTP_PORT, 587),
+              secure: process.env.SMTP_SECURE === 'true',
+              user: process.env.SMTP_USER,
+              pass: process.env.SMTP_PASS,
+              from: process.env.SMTP_FROM,
+              replyTo: process.env.SMTP_REPLY_TO,
+            },
+          },
+          // The admin panel's own feed notifications still need a provider.
+          {
+            resolve: '@medusajs/medusa/notification-local',
+            id: 'local',
+            options: { channels: ['feed'] },
+          },
+        ],
+      },
+    },
     // Cache stays in memory unless a Redis URL is provided.
     ...(REDIS_URL
       ? [
