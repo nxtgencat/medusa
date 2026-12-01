@@ -99,6 +99,7 @@ apps/backend/src/
 │   ├── email-delivery-created.ts   delivery.created
 │   ├── email-return.ts             order.return_requested / _received
 │   ├── email-refund-issued.ts      payment.refunded
+│   ├── email-password-reset.ts     auth.password_reset
 │   └── payment-guards.ts           Keeps the cart guard registered
 │
 ├── workflows/
@@ -207,6 +208,41 @@ so spacing, escaping and the footer exist once. Every send goes through
 
 The transport is SMTP: Gmail today, any provider tomorrow by changing
 `providers[]` in `medusa-config.ts`. No template changes.
+
+Messages sent: order confirmed, payment settled, cancelled, shipped (with AWB and
+tracking link), delivered, return requested/received, refund issued, and
+**password reset**.
+
+---
+
+### Accounts and password recovery
+
+Signup, signin and signout come from the starter template and work as-is.
+Password recovery was missing and has been added:
+
+```
+/in/account            sign in · "Forgot your password?"
+/in/reset-password     request a link (no token)
+                       set a new password (with ?token=...)
+```
+
+- **Reset** uses Medusa's native auth routes. The token is a JWT with purpose
+  `reset`, is **single-use**, and expires in **15 minutes**; the backend
+  enforces all three.
+- **Requesting a link never reveals whether an address has an account.** The
+  same message is shown and the same `201` returned either way, and no email is
+  sent for an unknown address.
+- **Changing a password from the profile** verifies your current password first,
+  then sends the same reset link. Medusa's update route accepts only a
+  reset-purpose token, so the emailed link is what actually completes the
+  change — this keeps inbox access a requirement.
+
+`STOREFRONT_URL` must be set, or no reset link can be built. The subscriber logs
+an error rather than sending a link-less email; `CASHFREE_RETURN_URL` is used as
+a fallback origin.
+
+There is **no "your password changed" notice**, because Medusa 2.23 emits no
+event for it. See `todo.md` D29.
 
 ---
 

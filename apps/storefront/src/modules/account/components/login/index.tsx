@@ -3,6 +3,7 @@ import { LOGIN_VIEW } from "@modules/account/templates/login-template"
 import ErrorMessage from "@modules/checkout/components/error-message"
 import { SubmitButton } from "@modules/checkout/components/submit-button"
 import Input from "@modules/common/components/input"
+import Link from "next/link"
 import { useActionState } from "react"
 
 type Props = {
@@ -58,6 +59,13 @@ const Login = ({ setCurrentView }: Props) => {
           Sign in
         </SubmitButton>
       </form>
+      <Link
+        href="/reset-password"
+        className="text-center text-ui-fg-base text-small-regular mt-6 underline"
+        data-testid="forgot-password-link"
+      >
+        Forgot your password?
+      </Link>
       <span className="text-center text-ui-fg-base text-small-regular mt-6">
         Not a member?{" "}
         <button

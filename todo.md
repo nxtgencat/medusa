@@ -216,6 +216,47 @@ Medusa `PaymentSessionStatus`: `pending` → `requires_more` → `authorized` �
 10. Webhook replay → no duplicate email.
 11. SMTP failure → order/payment/fulfilment unaffected, error logged.
 
+## Phase 4: Customer account recovery
+
+Not in the original brief. Found during review: signup, signin and signout worked
+(starter template), but **reset was missing entirely** and the "change password"
+form was a stub that only called `console.info`.
+
+### Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| D26 | Reset uses Medusa's native routes (`POST /auth/customer/emailpass/reset-password` and `/update`), no custom backend route. | Both are shipped and the token rules (purpose `reset`, `jti` single-use, 15 min) are already enforced in `validate-token.js`. Re-implementing would be strictly worse. |
+| D27 | One subscriber, `auth.password_reset`, sends the link. | That is the only event Medusa emits for this; nothing sends the email itself. |
+| D28 | Every "send me a link" answer is identical whether or not the address exists. | Medusa's route already never throws on an unknown identity (`throwOnError: false`); the form must not undo that, or it becomes an account-existence oracle. Verified: unknown address → same `201`, no email. |
+| D29 | No "your password changed" email. | `auth.password_updated` **does not exist** in 2.23.1. `AuthWorkflowEvents` contains only `PASSWORD_RESET` and `VERIFICATION_REQUESTED`. A subscriber on it could never fire, so it was removed rather than shipped dead. |
+| D30 | Changing a password from the profile verifies the current password by logging in, then starts the same emailed reset. | Medusa's `update` route accepts only a reset-purpose token, so an in-session change cannot reuse it. The login proves intent; the emailed link still has to be opened, so this cannot set a password without inbox access. |
+| D31 | Reset link is `/in/reset-password?token=...`. | The token is a JWT; dots and padding do not belong in a path segment. |
+
+### Files
+- **Backend:** `src/subscribers/email-password-reset.ts`, `src/lib/email/urls.ts` (shared `storefrontBase()` + `resetPasswordUrl()`), `passwordResetEmail()` in `src/lib/email/templates.ts`. `order.ts` now uses the shared base helper instead of its own copy.
+- **Storefront:** `lib/data/customer.ts` (`requestPasswordReset`, `resetPassword`, real `updatePassword`), `modules/account/templates/reset-password-template.tsx`, `app/[countryCode]/(main)/reset-password/page.tsx`, `profile-password` rewritten, "Forgot your password?" link on sign-in, `ProfilePassword` un-commented on the profile page.
+
+### Verification (real flows, not claims)
+
+| Check | Result |
+|---|---|
+| Signup → signin → signout | Works (`signup@example.com`, logged in as "Hello Signup") |
+| Forgot-password link → request | `/in/reset-password`, "Check your email" |
+| Email delivered | Subject `Reset your password` in Mailpit, link present |
+| Link → set new password | "Password updated" |
+| New password works | `HTTP 200` |
+| Old password rejected | `HTTP 401` |
+| Token reuse | `HTTP 401` (single-use enforced) |
+| Unknown address | Same `201`, **no email sent** (no leak) |
+| Profile change with wrong current password | "That password is not correct" |
+| Profile change with correct password | Second independent reset email delivered |
+| Same change completed via that link | Login with the new password `HTTP 200`; the two earlier passwords both `401` |
+
+### Not done
+- No "password changed" notice (see D29 — no event exists).
+- A customer who is signed in and changes their password stays signed in; Medusa does not revoke existing sessions on password change, and this work does not add that.
+
 ## Baseline record (before Phase 0)
 
 | Check | Result |

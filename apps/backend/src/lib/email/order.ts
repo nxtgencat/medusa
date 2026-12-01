@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { formatINR, type EmailItem } from "./layout"
 import type { OrderEmailAddress, OrderEmailInput } from "./templates"
+import { storefrontBase } from "./urls"
 
 /**
  * One way to read an order for email, so every subscriber shows the same
@@ -92,11 +93,9 @@ export async function loadEmailOrder(
 
 /** The storefront's own URL for a customer's order, if it can be built. */
 export function orderUrl(orderId: string): string | undefined {
-  const base =
-    process.env.STOREFRONT_URL ??
-    process.env.CASHFREE_RETURN_URL?.split("/in/")[0]
+  const base = storefrontBase()
 
-  return base ? `${base.replace(/\/+$/, "")}/in/order/${orderId}/confirmed` : undefined
+  return base ? `${base}/in/order/${orderId}/confirmed` : undefined
 }
 
 /** "Paid" / "Cash on delivery" — what the customer chose, in plain words. */

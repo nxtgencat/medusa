@@ -247,6 +247,157 @@ export async function confirmEmailVerification(
   }
 }
 
+// Requests a password reset link.
+//
+// The answer is the same whether or not the address has an account: Medusa's
+// route deliberately never reports an unknown identity (`throwOnError: false`),
+// and the form repeats that by ignoring failures. Telling a visitor "no such
+// account" would turn this form into a way to discover who shops here.
+export async function requestPasswordReset(
+  _currentState: unknown,
+  formData: FormData
+): Promise<{ state: "sent"; email: string }> {
+  const email = (formData.get("email") as string).trim()
+
+  try {
+    await sdk.auth.resetPassword("customer", "emailpass", {
+      identifier: email,
+    })
+  } catch {
+    // Deliberately ignored, for the reason above.
+  }
+
+  return { state: "sent", email }
+}
+
+// Sets a new password using the token from the reset email.
+//
+// The token is single-use and expires after 15 minutes; the backend enforces
+// both, so a stale or reused link fails here rather than silently succeeding.
+export async function resetPassword(
+  _currentState: unknown,
+  formData: FormData
+): Promise<{ success: boolean; error?: string }> {
+  const token = (formData.get("token") as string) ?? ""
+  const password = (formData.get("password") as string) ?? ""
+  const confirmPassword = (formData.get("confirm_password") as string) ?? ""
+
+  if (!token) {
+    return {
+      success: false,
+      error: "This reset link is incomplete. Request a new one.",
+    }
+  }
+
+  if (password.length < 8) {
+    return {
+      success: false,
+      error: "Choose a password of at least 8 characters.",
+    }
+  }
+
+  if (password !== confirmPassword) {
+    return { success: false, error: "The two passwords do not match." }
+  }
+
+  try {
+    await sdk.auth.updateProvider(
+      "customer",
+      "emailpass",
+      { password },
+      token
+    )
+  } catch {
+    // The token can be expired, already used, or simply wrong. They all mean
+    // the same thing to the customer.
+    return {
+      success: false,
+      error:
+        "This reset link is no longer valid. Request a new one and try again.",
+    }
+  }
+
+  return { success: true }
+}
+
+// Changes the password of a signed-in customer.
+//
+// Medusa's update route only accepts a token minted by the reset-password flow,
+// so an in-session change cannot reuse it. What this does instead is verify the
+// current password by logging in with it, which is the check that matters:
+// a borrowed session cannot lock the real owner out. The actual change then
+// goes through the normal reset link, which is also the only way the backend
+// will accept a new password.
+export async function updatePassword(
+  _currentState: unknown,
+  formData: FormData
+): Promise<{ success: boolean; error?: string; state?: "reset_sent" }> {
+  const currentPassword = (formData.get("current_password") as string) ?? ""
+  const newPassword = (formData.get("new_password") as string) ?? ""
+  const confirmPassword = (formData.get("confirm_password") as string) ?? ""
+
+  if (!currentPassword) {
+    return { success: false, error: "Enter your current password." }
+  }
+
+  if (newPassword.length < 8) {
+    return {
+      success: false,
+      error: "Choose a password of at least 8 characters.",
+    }
+  }
+
+  if (newPassword !== confirmPassword) {
+    return { success: false, error: "The two passwords do not match." }
+  }
+
+  if (currentPassword === newPassword) {
+    return {
+      success: false,
+      error: "Choose a password different from your current one.",
+    }
+  }
+
+  const customer = await retrieveCustomer()
+
+  if (!customer?.email) {
+    return {
+      success: false,
+      error: "We could not confirm your account. Sign in again.",
+    }
+  }
+
+  // Prove the person at the keyboard knows the current password.
+  try {
+    const token = await sdk.auth.login("customer", "emailpass", {
+      email: customer.email,
+      password: currentPassword,
+    })
+
+    if (typeof token !== "string") {
+      return { success: false, error: "That password is not correct." }
+    }
+  } catch {
+    return { success: false, error: "That password is not correct." }
+  }
+
+  // A valid current password is enough to start a reset; the emailed link is
+  // still required to complete it, so this cannot become a way to set a
+  // password without access to the inbox.
+  try {
+    await sdk.auth.resetPassword("customer", "emailpass", {
+      identifier: customer.email,
+    })
+  } catch {
+    return {
+      success: false,
+      error: "We could not start the password change. Try again in a moment.",
+    }
+  }
+
+  return { success: true, state: "reset_sent" }
+}
+
 export async function signout(countryCode: string) {
   await sdk.auth.logout()
 

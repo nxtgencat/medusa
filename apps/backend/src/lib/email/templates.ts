@@ -394,3 +394,41 @@ export function refundIssuedEmail(
     ],
   })
 }
+
+/*
+ * Account email. It is about access, not orders, so it shares the shell but
+ * none of the order blocks.
+ *
+ * There is deliberately no "password changed" notice: Medusa only emits
+ * `auth.password_reset` and `auth.verification_requested`, so there is no event
+ * to hang one on. Wire it to a real event before advertising it.
+ */
+
+/** Password reset request. The only email that carries a credential. */
+export function passwordResetEmail(input: {
+  resetUrl: string
+  expiresInMinutes: number
+}): RenderedEmail {
+  return renderEmail({
+    subject: "Reset your password",
+    preheader: "Use the link to choose a new password. It expires shortly.",
+    blocks: [
+      { type: "heading", text: "Reset your password" },
+      {
+        type: "paragraph",
+        text: "We received a request to reset the password for your account. Choose a new one with the button below.",
+      },
+      { type: "button", label: "Choose a new password", href: input.resetUrl },
+      {
+        type: "note",
+        text: `This link can be used once and expires in ${input.expiresInMinutes} minutes.`,
+      },
+      { type: "divider" },
+      {
+        type: "note",
+        text: "If you did not ask for this, you can ignore this email. Your password will not change until the link is used.",
+      },
+    ],
+  })
+}
+
