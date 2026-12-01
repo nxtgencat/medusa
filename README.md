@@ -4,6 +4,11 @@ A Medusa v2 DTC store for **India only**: one region, INR, Cashfree payments,
 Delhivery shipping rates, and transactional email. Built on the Medusa DTC
 Starter with a Next.js storefront.
 
+There is exactly one region (`India`, `inr`, country `in`), one store currency
+and one warehouse — **Hyderabad, Telangana 500081**, which is also the Delhivery
+rate origin. The product search index holds INR prices only. The country select
+offers India alone, because it is built from the region.
+
 - Branch: `feature/india-cashfree-delhivery-email` (not merged)
 - Backend: Medusa 2.23.x, Node 22, PostgreSQL 15
 - Storefront: Next.js App Router

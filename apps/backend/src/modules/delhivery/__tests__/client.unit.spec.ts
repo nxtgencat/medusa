@@ -1,4 +1,4 @@
-import {
+﻿import {
   DelhiveryClient,
   DelhiveryUnavailableError,
 } from "../client"
@@ -94,7 +94,7 @@ describe("DelhiveryClient.calculateRate", () => {
     await expect(
       client().calculateRate({
         mode: "S",
-        originPin: "518001",
+        originPin: "500081",
         destinationPin: "110053",
         chargeableGrams: 300,
         paymentMode: "Pre-paid",
@@ -113,7 +113,7 @@ describe("DelhiveryClient.calculateRate", () => {
 
     await client().calculateRate({
       mode: "E",
-      originPin: "518001",
+      originPin: "500081",
       destinationPin: "110053",
       chargeableGrams: 300,
       paymentMode: "Pre-paid",
@@ -158,7 +158,7 @@ describe("DelhiveryClient.calculateRate", () => {
     await expect(
       client().calculateRate({
         mode: "S",
-        originPin: "518001",
+        originPin: "500081",
         destinationPin: "560001",
         chargeableGrams: 300,
         paymentMode: "Pre-paid",
@@ -183,7 +183,7 @@ describe("DelhiveryClient.calculateRate", () => {
     await expect(
       client().calculateRate({
         mode: "S",
-        originPin: "518001",
+        originPin: "500081",
         destinationPin: "560001",
         chargeableGrams: 300,
         paymentMode: "Pre-paid",
@@ -200,7 +200,7 @@ describe("DelhiveryClient.calculateRate", () => {
     await expect(
       client().calculateRate({
         mode: "S",
-        originPin: "518001",
+        originPin: "500081",
         destinationPin: "110053",
         chargeableGrams: 300,
         paymentMode: "Pre-paid",
@@ -217,7 +217,7 @@ describe("DelhiveryClient.calculateRate", () => {
     await expect(
       client().calculateRate({
         mode: "S",
-        originPin: "518001",
+        originPin: "500081",
         destinationPin: "999999",
         chargeableGrams: 300,
         paymentMode: "Pre-paid",
@@ -233,7 +233,7 @@ describe("DelhiveryClient.calculateRate", () => {
     await expect(
       client().calculateRate({
         mode: "X",
-        originPin: "518001",
+        originPin: "500081",
         destinationPin: "110053",
         chargeableGrams: 300,
         paymentMode: "Pre-paid",
@@ -247,7 +247,7 @@ describe("DelhiveryClient.calculateRate", () => {
     await expect(
       client().calculateRate({
         mode: "S",
-        originPin: "518001",
+        originPin: "500081",
         destinationPin: "110053",
         chargeableGrams: 300,
         paymentMode: "Pre-paid",
@@ -261,7 +261,7 @@ describe("DelhiveryClient.calculateRate", () => {
     await expect(
       client().calculateRate({
         mode: "S",
-        originPin: "518001",
+        originPin: "500081",
         destinationPin: "110053",
         chargeableGrams: 300,
         paymentMode: "Pre-paid",
@@ -275,7 +275,7 @@ describe("DelhiveryClient.calculateRate", () => {
     await expect(
       client().calculateRate({
         mode: "S",
-        originPin: "518001",
+        originPin: "500081",
         destinationPin: "110053",
         chargeableGrams: 300,
         paymentMode: "Pre-paid",
@@ -291,7 +291,7 @@ describe("DelhiveryClient.calculateRate", () => {
     await expect(
       client().calculateRate({
         mode: "S",
-        originPin: "518001",
+        originPin: "500081",
         destinationPin: "110053",
         chargeableGrams: 300,
         paymentMode: "Pre-paid",
@@ -312,7 +312,7 @@ describe("DelhiveryClient.expectedTat", () => {
 
     await expect(
       client().expectedTat({
-        originPin: "518001",
+        originPin: "500081",
         destinationPin: "110053",
         mode: "S",
         pickupDate: "2026-12-01 10:00",
@@ -325,7 +325,7 @@ describe("DelhiveryClient.expectedTat", () => {
 
     await expect(
       client().expectedTat({
-        originPin: "518001",
+        originPin: "500081",
         destinationPin: "560001",
         mode: "E",
       })
@@ -338,7 +338,7 @@ describe("DelhiveryClient.expectedTat", () => {
     )
 
     await client().expectedTat({
-      originPin: "518001",
+      originPin: "500081",
       destinationPin: "560001",
       mode: "S",
     })
@@ -347,7 +347,7 @@ describe("DelhiveryClient.expectedTat", () => {
 
     expect(url).toContain("mot=S")
     expect(url).toContain("pdt=B2C")
-    expect(url).toContain("origin_pin=518001")
+    expect(url).toContain("origin_pin=500081")
     expect(url).toContain("destination_pin=560001")
   })
 
@@ -363,7 +363,7 @@ describe("DelhiveryClient.expectedTat", () => {
 
     await expect(
       client().expectedTat({
-        originPin: "518001",
+        originPin: "500081",
         destinationPin: "999999",
         mode: "S",
       })
@@ -375,7 +375,7 @@ describe("DelhiveryClient.expectedTat", () => {
 
     await expect(
       client().expectedTat({
-        originPin: "518001",
+        originPin: "500081",
         destinationPin: "110053",
         mode: "S",
       })

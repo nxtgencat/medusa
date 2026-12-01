@@ -206,13 +206,13 @@ export default async function initial_data_seed({
     input: {
       locations: [
         {
-          name: "Kurnool Warehouse",
+          name: "Hyderabad Warehouse",
           address: {
-            address_1: "Ucon Plaza 40/384, Flat No 10 & 11, 2nd Floor",
-            address_2: "Park Road",
-            city: "Kurnool",
-            province: "Andhra Pradesh",
-            postal_code: "518001",
+            address_1: "Plot No 42, 3rd Floor, Cyber Towers",
+            address_2: "HITEC City, Madhapur",
+            city: "Hyderabad",
+            province: "Telangana",
+            postal_code: "500081",
             country_code: "IN",
             phone: "+91 90000 00000",
           },
@@ -252,7 +252,7 @@ export default async function initial_data_seed({
   const shippingProfile = shippingProfileResult[0];
 
   const fulfillmentSet = await fulfillmentModuleService.createFulfillmentSets({
-    name: "Kurnool Warehouse delivery",
+    name: "Hyderabad Warehouse delivery",
     type: "shipping",
     service_zones: [
       {

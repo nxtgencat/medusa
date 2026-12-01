@@ -6,8 +6,11 @@ import { QueryContext, search } from "@medusajs/framework/utils";
  * fields, so filtering and sorting work per currency. Adding one is a schema
  * change: the module reindexes on the next boot. Keep in sync with the
  * storefront's `SEARCH_PRICE_CURRENCIES`.
+ *
+ * India only: the store sells in INR and nothing else, so indexing any other
+ * currency would add fields that can never hold a price.
  */
-export const PRICE_CURRENCIES = ["eur", "usd"] as const;
+export const PRICE_CURRENCIES = ["inr"] as const;
 
 export type PriceCurrency = (typeof PRICE_CURRENCIES)[number];
 

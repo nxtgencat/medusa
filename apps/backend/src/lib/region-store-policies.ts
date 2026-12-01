@@ -16,6 +16,8 @@ export type RegionStorePolicies = {
 export const DEFAULT_REGION_STORE_POLICIES: RegionStorePolicies = {
   return_window_days: 30,
   free_returns: false,
+  // The surface rate a customer actually pays at the lowest weight band. Kept
+  // equal to the live quote so the shipping page and the checkout agree.
   shipping_rate: 79,
   handling_days_min: 0,
   handling_days_max: 1,
