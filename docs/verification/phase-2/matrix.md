@@ -83,3 +83,40 @@ required`. The admin UI supplies it; an API caller must too.
   The serviceability endpoint is far more generous.
 - **No shipment creation, manifest or pickup.** By design for this phase: the
   admin creates the fulfilment and types the AWB.
+
+## Delivery estimates
+
+Delhivery's **Expected TAT API** (`/api/dc/expected_tat`) supplies the transit
+time for a lane, and the storefront shows it under each option.
+
+| Lane (from Kurnool `518001`) | Surface | Express |
+|---|---|---|
+| Bengaluru `560001` | 4 days, "Arrives by Sat, 5 Dec" | 3 days, "Arrives by Fri, 4 Dec" |
+| Delhi `110053` | 6 days | 3 days |
+
+- Both the day count and the exact date are requested; the date is preferred
+  because Delhivery has already skipped Sundays and holidays.
+- The promised date is computed from the next pickup window: same day before
+  15:00, otherwise the next day.
+- The estimate is an extra, never a condition: if the TAT call fails the price
+  still stands and the option simply shows no date.
+- `mot` must match the mode (`S`/`E`), and unserviceable PINs answer
+  `success: false`, which is treated as "no estimate" rather than an error.
+
+## Checkout walk-through
+
+Every step was driven forwards and backwards against the running store, with
+the Cashfree order open but unpaid:
+
+| # | Step | Result |
+|---|---|---|
+| 1 | Set address | allowed |
+| 2 | Add an item | allowed |
+| 3 | Change address (back to step 1) | allowed |
+| 4 | Choose a shipping method | allowed |
+| 5 | Open the payment step | session `pending`, not `pending_authorization` |
+| 6 | Go back and change the address again | **allowed** (previously blocked) |
+| 7 | Change the shipping method | allowed |
+| 8 | Change the quantity | allowed |
+| 9 | Gateway order after all that | Cashfree amount matched the new cart total exactly (₹2,688.16) |
+
