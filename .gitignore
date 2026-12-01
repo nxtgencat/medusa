@@ -57,3 +57,7 @@ Thumbs.db
 **/.DS_Store
 # Playwright CLI artefacts
 .playwright-cli/
+
+# Generated invoice PDFs. Local file-module output; never commit customer documents.
+# In production FILE_UPLOAD_DIR must point at a persistent volume instead.
+apps/backend/static/

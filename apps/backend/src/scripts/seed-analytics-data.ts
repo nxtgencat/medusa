@@ -184,6 +184,20 @@ export default async function seedAnalyticsData({ container }: ExecArgs) {
             province: 'Telangana',
             postal_code: '500081',
             country_code: 'in',
+            phone: '+91 98765 43210',
+          },
+          // Set explicitly, the way the storefront does when "same as billing"
+          // is ticked. Without it the invoice's Bill To block renders empty,
+          // because the template only prints the address when one exists.
+          billing_address: {
+            first_name: planned.inStore ? 'Walk-in' : 'Test',
+            last_name: 'Customer',
+            address_1: '10 MG Road',
+            city: 'Hyderabad',
+            province: 'Telangana',
+            postal_code: '500081',
+            country_code: 'in',
+            phone: '+91 98765 43210',
           },
           metadata: planned.inStore ? { channel: 'in-store' } : { channel: 'website' },
         },
