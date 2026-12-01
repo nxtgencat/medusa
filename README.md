@@ -216,6 +216,17 @@ The **express premium** exists because Delhivery's own express gap can be ₹2.3
 flatten both to ₹79, showing two identical prices with no reason to pick the
 faster one. The premium keeps them distinct — ₹79 and ₹119.
 
+**Caps.** Surface never exceeds **₹499** and Express never exceeds **₹799**,
+however heavy the cart. A very bulky order otherwise quotes a number that looks
+like a mistake. A capped price is charged as-is, so it may not end in 9 — a
+limit is not a price. Set them with `DELHIVERY_MAX_SURFACE_AMOUNT` and
+`DELHIVERY_MAX_EXPRESS_AMOUNT`; `0` means no cap.
+
+**Cart edits re-quote.** The delivery step re-fetches prices when the cart's
+items change, because a calculated rate depends on chargeable weight. Editing a
+quantity on `/cart` therefore updates the shipping price when you return to
+checkout.
+
 The **fallbacks are carrier-equivalent figures**, not retail ones: packaging and
 rounding apply to them too, so an outage quotes **₹99 / ₹199** rather than a
 different shape of number the customer would notice. They get no speed premium,
@@ -296,6 +307,7 @@ Every secret is an env var; nothing is committed. See
 | `DELHIVERY_EXPRESS_PREMIUM_AMOUNT` | Extra for express before rounding (`40`) |
 | `DELHIVERY_FALLBACK_SURFACE_AMOUNT` / `_EXPRESS_` | Carrier-equivalent base when unreachable (`69` / `169` → ₹99 / ₹199) |
 | `DELHIVERY_RATE_MARKUP_PERCENT` | `0` passes Delhivery's cost through |
+| `DELHIVERY_MAX_SURFACE_AMOUNT` / `_EXPRESS_` | Ceiling per mode (`499` / `799`); `0` disables |
 | `SMTP_HOST` / `_PORT` / `_SECURE` | Mail transport |
 | `SMTP_USER` / `_PASS` / `_FROM` | Credentials and sender |
 | `STOREFRONT_URL` | Used for "view your order" links |

@@ -97,6 +97,16 @@ module.exports = defineConfig({
                 process.env.DELHIVERY_RATE_MARKUP_PERCENT,
                 0
               ),
+              // Ceilings so a bulky or heavy cart cannot be quoted a shipping
+              // price that looks like a mistake.
+              maxSurfaceAmount: numberFromEnv(
+                process.env.DELHIVERY_MAX_SURFACE_AMOUNT,
+                499
+              ),
+              maxExpressAmount: numberFromEnv(
+                process.env.DELHIVERY_MAX_EXPRESS_AMOUNT,
+                799
+              ),
             },
           },
         ],

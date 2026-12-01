@@ -37,6 +37,14 @@ export type ShippingPriceInput = {
    * bug and gives the customer no reason to pick the slower one.
    */
   speedPremiumAmount?: number
+  /**
+   * Ceiling for this service, in rupees. The rounded price never exceeds it.
+   *
+   * A very bulky or heavy cart can otherwise quote a shipping price that looks
+   * like a mistake and loses the order. The cap is charged as-is, so it may not
+   * end in 9; that is deliberate, since it is a limit rather than a price.
+   */
+  maxAmount?: number
 }
 
 /**
@@ -97,5 +105,18 @@ export function retailShippingAmount(input: ShippingPriceInput): number {
 
   const marked = (carrier + packaging + premium) * (1 + markup / 100)
 
-  return roundUpToNineEnding(marked)
+  const rounded = roundUpToNineEnding(marked)
+
+  if (rounded <= 0) {
+    return 0
+  }
+
+  const cap = Number.isFinite(input.maxAmount)
+    ? Math.max(0, input.maxAmount ?? 0)
+    : 0
+
+  // A cap of 0 means "no cap", never "free": 0 in this pipeline already means
+  // "cannot quote", so treating it as a ceiling would silently disable the
+  // option instead of limiting it.
+  return cap > 0 ? Math.min(rounded, cap) : rounded
 }

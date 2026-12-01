@@ -115,6 +115,7 @@ const Shipping: React.FC<ShippingProps> = ({
       return
     }
 
+
     if (_shippingMethods?.length) {
       const promises = _shippingMethods
         .filter((sm) => sm.price_type === "calculated")
@@ -145,7 +146,11 @@ const Shipping: React.FC<ShippingProps> = ({
     if (_pickupMethods?.find((m) => m.id === shippingMethodId)) {
       setShowPickupOptions(PICKUP_OPTION_ON)
     }
-  }, [availableShippingMethods, postalCode])
+    // `cart.items` is included on purpose. A calculated rate depends on the
+    // cart's chargeable weight, so editing a quantity must re-quote. Without it
+    // the option list kept the price fetched before the edit, because neither
+    // the method list nor the PIN changes when a quantity does.
+  }, [availableShippingMethods, postalCode, cart.items])
 
   const handleEdit = () => {
     router.push(pathname + "?step=delivery", { scroll: false })

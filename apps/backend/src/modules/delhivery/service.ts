@@ -79,6 +79,13 @@ export type DelhiveryOptions = {
   expressPremiumAmount: number
   /** Percentage added on top of carrier + packaging. 0 leaves it unchanged. */
   markupPercent: number
+  /**
+   * Most that surface will ever cost, in rupees. Protects a bulky or heavy cart
+   * from a quote that looks like a mistake.
+   */
+  maxSurfaceAmount: number
+  /** Most that express will ever cost, in rupees. */
+  maxExpressAmount: number
 }
 
 type InjectedDependencies = {
@@ -263,6 +270,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
           carrierAmount: MODES.surface.fallbackAmount,
           packagingAmount: this.options_.packagingAmount,
           markupPercent: this.options_.markupPercent,
+          maxAmount: this.options_.maxSurfaceAmount,
         }),
         is_calculated_price_tax_inclusive: true,
         fallback: true,
@@ -280,6 +288,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
         carrierAmount: this.fallbackAmountFor(modeKey),
         packagingAmount: this.options_.packagingAmount,
         markupPercent: this.options_.markupPercent,
+        maxAmount: this.maxAmountFor(modeKey),
       }),
       is_calculated_price_tax_inclusive: true,
       fallback: true,
@@ -348,6 +357,10 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
         speedPremiumAmount:
           modeKey === "express" ? this.options_.expressPremiumAmount : 0,
         markupPercent: this.options_.markupPercent,
+        maxAmount:
+          modeKey === "express"
+            ? this.options_.maxExpressAmount
+            : this.options_.maxSurfaceAmount,
       })
 
       // A carrier answer that cannot become a price is treated as unavailable
@@ -442,6 +455,13 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
     return modeKey === "express"
       ? this.options_.fallbackExpressAmount
       : this.options_.fallbackSurfaceAmount
+  }
+
+  /** The ceiling for a mode, so the fallback cannot exceed it either. */
+  protected maxAmountFor(modeKey: ModeKey): number {
+    return modeKey === "express"
+      ? this.options_.maxExpressAmount
+      : this.options_.maxSurfaceAmount
   }
 
   /**

@@ -303,6 +303,54 @@ how the number looked.
 96 unit tests pass (77 before this work). Build and lint clean apart from the
 pre-existing `import.meta` admin-widget error and 4 pre-existing warnings.
 
+## Phase 6: shipping caps, re-quote on cart edit, and per-product weights
+
+### Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| D36 | **Surface is capped at ₹499, Express at ₹799.** | A heavy or bulky cart otherwise quotes a shipping price that looks like a mistake and loses the order. The cap is charged as-is, so it need not end in 9: a limit is not a price. Configurable, `0` disables. |
+| D37 | **The delivery step re-quotes when `cart.items` changes.** | A calculated rate depends on chargeable weight. The re-quote effect depended only on the method list and the PIN, neither of which changes when a quantity does, so the option list kept prices fetched before the edit. |
+| D38 | **Each product seeds its own weight and dimensions.** | Every variant previously shared 300 g / 20×15×5. Because the rate is derived from chargeable weight, every product and every variant quoted the same shipping price, which reads as "shipping is not calculated at all". |
+
+Seeded weights now: t-shirt 300 g (25×20×4), sweatshirt 550 g (30×24×6),
+sweatpants 650 g (32×26×7), shorts/merch 200 g (20×15×10).
+
+### Verified against the live API
+
+All to `560001`, one unit unless stated:
+
+| Cart | Surface | Express |
+|---|---|---|
+| T-shirt (300 g) | ₹79 | ₹119 |
+| Sweatshirt (550 g) | ₹119 | ₹169 |
+| Shorts (200 g) | ₹119 | ₹169 |
+| Sweatpants (650 g) | ₹159 | ₹209 |
+| Sweatpants × 2 | ₹209 | ₹289 |
+| Sweatpants × 5 | ₹309 | ₹579 |
+| Sweatpants × 10 | ₹419 | **₹799** (capped) |
+| Sweatpants × 15 / 25 / 40 | **₹499** | **₹799** |
+
+And in the browser, the cart-edit path that was reported:
+
+| Step | Shipping shown |
+|---|---|
+| T-shirt only, qty 1 | ₹79 |
+| + 1 × sweatpants | ₹169 |
+| Sweatpants qty → 4 (cart total 2.9 kg) | **₹309** |
+| Checkout totals after that edit | shipping ₹309.00, total ₹9,604.00 |
+
+The cart total agreed with the option list, so the re-quote reaches the total and
+not just the display.
+
+### What was NOT a bug
+
+The price for a *given* weight was already correct, and quantity already reached
+the backend correctly (verified from the provider's own input: qty 1 → 300 g,
+qty 3 → 900 g, qty 6 → 1800 g). The two real causes were the stale re-quote
+(D37) and the uniform seed weights (D38), which together made shipping look
+broken and identical.
+
 ## Baseline record (before Phase 0)
 
 | Check | Result |

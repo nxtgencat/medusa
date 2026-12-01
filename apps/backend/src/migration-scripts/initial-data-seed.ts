@@ -1,4 +1,4 @@
-import { MedusaContainer } from "@medusajs/framework";
+﻿import { MedusaContainer } from "@medusajs/framework";
 import { DEFAULT_REGION_STORE_POLICIES } from "../lib/region-store-policies";
 import {
   ContainerRegistrationKeys,
@@ -28,11 +28,29 @@ import {
 const COUNTRY_CODE = "in";
 const CURRENCY_CODE = "inr";
 
-/** Every variant ships at this weight (grams) and these dimensions (cm). */
-const VARIANT_WEIGHT = 300;
-const VARIANT_LENGTH = 20;
-const VARIANT_WIDTH = 15;
-const VARIANT_HEIGHT = 5;
+/**
+ * Per-product shipping weight (grams) and dimensions (cm).
+ *
+ * These must differ per product, not be one shared value: a calculated rate is
+ * derived from chargeable weight, so identical weights make every product quote
+ * the same shipping price, which reads as "shipping is not calculated at all".
+ * Every value here is a plausible packed parcel for that garment.
+ */
+const PRODUCT_SHIPPING: Record<
+  string,
+  { weight: number; length: number; width: number; height: number }
+> = {
+  // Light: a folded tee in a mailer.
+  tshirt: { weight: 300, length: 25, width: 20, height: 4 },
+  // Heavier and bulkier: a folded sweatshirt.
+  sweatshirt: { weight: 550, length: 30, width: 24, height: 6 },
+  // Heavier still, and the bulkiest of the apparel.
+  sweatpants: { weight: 650, length: 32, width: 26, height: 7 },
+  // Small and light: a cap or a mug.
+  merch: { weight: 200, length: 20, width: 15, height: 10 },
+}
+
+const DEFAULT_SHIPPING = { weight: 300, length: 20, width: 15, height: 5 }
 
 /**
  * Delhivery is seeded as the shipping provider. The module stores a provider as
@@ -81,13 +99,14 @@ const PRODUCT_IMAGES = {
   ],
 };
 
-/** Shared variant fields so weight and dimensions are never missed. */
-const variantDefaults = {
-  weight: VARIANT_WEIGHT,
-  length: VARIANT_LENGTH,
-  width: VARIANT_WIDTH,
-  height: VARIANT_HEIGHT,
-};
+/**
+ * Shipping defaults for one product. Medusa needs all four values on every
+ * variant, so they are resolved from the per-product table above and fall back
+ * to a generic parcel rather than leaving a field unset.
+ */
+const shippingFor = (handle: string) => ({
+  ...(PRODUCT_SHIPPING[handle] ?? DEFAULT_SHIPPING),
+});
 
 export default async function initial_data_seed({
   container,
@@ -382,7 +401,7 @@ export default async function initial_data_seed({
           description:
             "Reimagine the feeling of a classic T-shirt. With our cotton T-shirts, everyday essentials no longer have to be ordinary.",
           handle: "t-shirt",
-          ...variantDefaults,
+          ...shippingFor("t-shirt"),
           status: ProductStatus.PUBLISHED,
           shipping_profile_id: shippingProfile.id,
           images: PRODUCT_IMAGES.tshirt.map((url) => ({ url })),
@@ -393,7 +412,7 @@ export default async function initial_data_seed({
               sku: `SHIRT-${size}-${color.toUpperCase()}`,
               options: { Size: size, Color: color },
               prices: inrPrice(1299),
-              ...variantDefaults,
+              ...shippingFor("t-shirt"),
             }))
           ),
           sales_channels: [{ id: defaultSalesChannel.id }],
@@ -404,7 +423,7 @@ export default async function initial_data_seed({
           description:
             "Reimagine the feeling of a classic sweatshirt. With our cotton sweatshirt, everyday essentials no longer have to be ordinary.",
           handle: "sweatshirt",
-          ...variantDefaults,
+          ...shippingFor("sweatshirt"),
           status: ProductStatus.PUBLISHED,
           shipping_profile_id: shippingProfile.id,
           images: PRODUCT_IMAGES.sweatshirt.map((url) => ({ url })),
@@ -414,7 +433,7 @@ export default async function initial_data_seed({
             sku: `SWEATSHIRT-${size}`,
             options: { Size: size },
             prices: inrPrice(2499),
-            ...variantDefaults,
+            ...shippingFor("sweatshirt"),
           })),
           sales_channels: [{ id: defaultSalesChannel.id }],
         },
@@ -424,7 +443,7 @@ export default async function initial_data_seed({
           description:
             "Reimagine the feeling of classic sweatpants. With our cotton sweatpants, everyday essentials no longer have to be ordinary.",
           handle: "sweatpants",
-          ...variantDefaults,
+          ...shippingFor("sweatpants"),
           status: ProductStatus.PUBLISHED,
           shipping_profile_id: shippingProfile.id,
           images: PRODUCT_IMAGES.sweatpants.map((url) => ({ url })),
@@ -434,7 +453,7 @@ export default async function initial_data_seed({
             sku: `SWEATPANTS-${size}`,
             options: { Size: size },
             prices: inrPrice(1999),
-            ...variantDefaults,
+            ...shippingFor("sweatpants"),
           })),
           sales_channels: [{ id: defaultSalesChannel.id }],
         },
@@ -444,7 +463,7 @@ export default async function initial_data_seed({
           description:
             "Reimagine the feeling of classic shorts. With our cotton shorts, everyday essentials no longer have to be ordinary.",
           handle: "shorts",
-          ...variantDefaults,
+          ...shippingFor("merch"),
           status: ProductStatus.PUBLISHED,
           shipping_profile_id: shippingProfile.id,
           images: PRODUCT_IMAGES.shorts.map((url) => ({ url })),
@@ -454,7 +473,7 @@ export default async function initial_data_seed({
             sku: `SHORTS-${size}`,
             options: { Size: size },
             prices: inrPrice(1499),
-            ...variantDefaults,
+            ...shippingFor("merch"),
           })),
           sales_channels: [{ id: defaultSalesChannel.id }],
         },

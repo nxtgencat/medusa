@@ -171,4 +171,59 @@ describe("retailShippingAmount", () => {
       })
     ).toBe(49)
   })
+
+  it("caps a heavy cart at the surface ceiling", () => {
+    // 10 x 300 g was quoting ₹269 before; a genuinely heavy cart quotes more.
+    expect(
+      retailShippingAmount({
+        carrierAmount: 900,
+        packagingAmount: 30,
+        maxAmount: 499,
+      })
+    ).toBe(499)
+  })
+
+  it("caps express at its own, higher ceiling", () => {
+    expect(
+      retailShippingAmount({
+        carrierAmount: 1200,
+        packagingAmount: 30,
+        speedPremiumAmount: 40,
+        maxAmount: 799,
+      })
+    ).toBe(799)
+  })
+
+  it("does not cap a price that is already below the ceiling", () => {
+    expect(
+      retailShippingAmount({
+        carrierAmount: 45.68,
+        packagingAmount: 30,
+        maxAmount: 499,
+      })
+    ).toBe(79)
+  })
+
+  it("treats a cap of 0 as no cap, not as free shipping", () => {
+    // 0 already means "cannot quote" in this pipeline, so it must not become a
+    // ceiling of zero and disable the option.
+    expect(
+      retailShippingAmount({
+        carrierAmount: 45.68,
+        packagingAmount: 30,
+        maxAmount: 0,
+      })
+    ).toBe(79)
+  })
+
+  it("never exceeds the ceiling even when it is not an x9", () => {
+    const capped = retailShippingAmount({
+      carrierAmount: 500,
+      packagingAmount: 30,
+      maxAmount: 505,
+    })
+
+    expect(capped).toBe(505)
+    expect(capped).toBeLessThanOrEqual(505)
+  })
 })
