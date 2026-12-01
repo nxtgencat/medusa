@@ -49,7 +49,7 @@ const PaymentButton: React.FC<PaymentButtonProps> = ({
       )
     case isManual(paymentSession?.provider_id):
       return (
-        <ManualTestPaymentButton notReady={notReady} data-testid={dataTestId} />
+        <CodPaymentButton notReady={notReady} data-testid={dataTestId} />
       )
     case isCashfree(paymentSession?.provider_id):
       return (
@@ -179,7 +179,13 @@ const StripePaymentButton = ({
   )
 }
 
-const ManualTestPaymentButton = ({ notReady }: { notReady: boolean }) => {
+/**
+ * Cash on delivery. The provider is Medusa's own `pp_system_default`, which
+ * authorizes and captures as no-ops because the money is collected by the
+ * courier, not by a gateway. Nothing to confirm with a payment page: placing
+ * the order is the whole step.
+ */
+const CodPaymentButton = ({ notReady }: { notReady: boolean }) => {
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
