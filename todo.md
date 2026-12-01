@@ -21,6 +21,11 @@ Branch: `feature/india-cashfree-delhivery-email` (never merged to `main`).
 | D13 | Email transport: minimal custom SMTP notification provider on **Nodemailer**, registered for `email` only. | No maintained Medusa v2 SMTP provider exists on npm; `@medusajs/notification-local` only logs. Swappable by changing `providers[]` in `medusa-config.ts`. |
 | D14 | Emails are triggered from **subscribers** only, and are de-duplicated on `(template, resource_id)` via the notification module's `idempotency_key`. | Medusa notifications take an idempotency key, so webhook retries never duplicate a mail. |
 | D15 | Cashfree offers: Medusa records the **full cart total** as captured; Cashfree's `order_amount` (net of offer) is stored only as provider metadata and used solely for the refund cap. | Brief requirement. No shortfall states. |
+| D16 | **One shipping mode per serviceability answer.** "One mode unavailable" is never produced by Delhivery: across 40+ PIN codes and two weight slabs, `md=S` and `md=E` always agreed (both priced or both refused). Serviceability is per PIN, not per mode. | Live API probes against `track.delhivery.com`. The UI still distinguishes both-unavailable from one-unavailable, because "one" can legitimately arise when a single request fails; see `availability.ts`. |
+| D17 | **Delhivery throttles with HTTP 200 + an XML body**, not 429. | Live API: `<?xml ...><root><detail>Request was throttled. Expected available in 5 seconds.</detail></root>` returned with status 200. The client detects the text before parsing JSON, otherwise a throttle reads as an empty quote. |
+| D18 | Unserviceable/missing PIN returns **no `calculated_amount`**, never `0`. | Medusa's provider contract: a result without `calculated_amount` means "price can't be resolved" and the option is disabled. `0` would be read as free shipping and let an undeliverable cart through. |
+| D19 | Shipping is always quoted as **`pt=Pre-paid`**. Delhivery bills COD with a handling charge (₹40 on a ₹52 base), but Medusa prices shipping at the delivery step, before a payment method exists, and the pricing context carries no payment collection, so a COD rate can never be requested. | `cartFieldsForCalculateShippingOptionsPrices` contains no payment fields. The COD handling charge is absorbed; see "Deviations" below. |
+| D20 | Manual fulfilment only; the **AWB is a native Medusa `FulfillmentLabel`** created by the admin's shipment step, not provider data. | `POST /admin/orders/:id/fulfillments` then `/shipments` with `labels[{tracking_number, tracking_url, label_url}]`; verified the admin order page renders it as a tracking link. |
 
 ## Cashfree status mapping (verified against docs + sandbox)
 
@@ -45,6 +50,8 @@ Medusa `PaymentSessionStatus`: `pending` → `requires_more` → `authorized` �
 |---|---|
 | `src/modules/cashfree/{service,client}.ts` | Payment provider interface, no maintained v2 Cashfree provider (npm's `medusa-payment-cashfree` is Medusa v1, 2022) |
 | `src/modules/delhivery/{service,client}.ts` | Fulfillment provider interface, no Delhivery provider on npm at all |
+| `src/lib/delhivery/weight.ts` | Chargeable-weight rule (max of actual vs volumetric, summed per line). Pure function so it can be unit-tested; no primitive exists because weight rules are carrier-specific |
+| Storefront `checkout/components/shipping/availability.ts` | Classifies the quote responses into "nothing available / one unavailable / fallback" and supplies the customer-facing message. Kept out of the component so the rule is readable and testable; Medusa only reports "the option has no price" |
 | `src/modules/notification-smtp/service.ts` + email layout | Notification provider interface; no maintained v2 SMTP provider |
 | `src/subscribers/*.ts` (one per event class) | Medusa ships no customer emails |
 | `src/jobs/reconcile-pending-cashfree-payments.ts` | Medusa ships no reconciliation for a provider's lost webhooks |
@@ -146,35 +153,38 @@ Medusa `PaymentSessionStatus`: `pending` → `requires_more` → `authorized` �
 ## Phase 2: Delhivery
 
 ### Files
-- `src/modules/delhivery/client.ts` — token auth (`Authorization: Token …`), timeouts, retries, 429 handling.
+- `src/modules/delhivery/client.ts` — token auth (`Authorization: Token …`), 6 s timeout, bounded retries (2) with backoff, strict response parsing.
 - `src/modules/delhivery/service.ts` — `AbstractFulfillmentProviderService`.
-- `src/modules/delhivery/index.ts`.
-- `src/lib/delhivery-weight.ts` — chargeable weight (pure function, unit-tested).
-- Seed: two calculated options (Surface `S`, Express `E`), `provider_id: fp_delhivery_delhivery`.
+- `src/modules/delhivery/index.ts` — `ModuleProvider(Modules.FULFILLMENT, …)`.
+- `src/lib/delhivery/weight.ts` — chargeable weight (pure function, unit-tested).
+- Storefront `checkout/components/shipping/availability.ts` — quote classification + message, used by the shipping step.
+- Seed: two calculated options (Surface `S`, Express `E`), `provider_id: delhivery_delhivery`.
 - Env: `DELHIVERY_TOKEN`, `DELHIVERY_BASE_URL`, `DELHIVERY_PICKUP_PINCODE`, `DELHIVERY_FALLBACK_SURFACE_AMOUNT`, `DELHIVERY_FALLBACK_EXPRESS_AMOUNT`, `DELHIVERY_RATE_MARKUP_PERCENT`.
 
 ### Behavior
 - `getFulfillmentOptions` → Surface + Express descriptors (`md: S|E`).
 - `canCalculate` → true for both.
 - `validateOption` → requires `md` ∈ {S, E}.
-- `calculatePrice` → PIN serviceability (`/c/api/pin-codes/json/`), then rate (`/api/kinko/v1/invoice/charges/.json`), cache 5 min, fallback flat amount with `fallback: true` in the response. **Never throws.**
-- `validateFulfillmentData` → passes through `awb`/tracking the admin enters.
-- `createFulfillment` → no Delhivery API call (manual fulfilment); stores `awb` from `additional_data` if present.
-- `cancelFulfillment` → no API call.
-- Documents/returns → empty results.
-- Storefront: unserviceable PIN → options have no amount → radios disabled + message.
+- `calculatePrice` → PIN serviceability (`/c/api/pin-codes/json/`), then rate (`/api/kinko/v1/invoice/charges/.json`), cache 5 min, flat fallback with `fallback: true` in the response. **Never throws**, because one throw removes both options.
+- Response parsing treats **HTTP 200 + XML as a throttle** and retries; a 400/401/5xx is a final "unavailable" for that request.
+- `validateFulfillmentData` → passes the shipping method's data through.
+- `createFulfillment` → no Delhivery API call (manual fulfilment); stores the method's mode only.
+- `cancelFulfillment` / returns / documents → no carrier call, empty results.
+- Storefront: no price → radio disabled with "Unavailable" + a reason-specific message; both vs one unavailable are distinguished.
 
 ### Scenarios / edge cases
 1. Surface and Express both priced for Kurnool → Bengaluru.
 2. Light cart (1 × 300 g).
-3. Heavy cart (5 × 300 g).
-4. Volumetric-dominant cart (variant dimensions edited in admin to 60×40×30 → 14.4 kg volumetric).
+3. Heavy cart (10 × 300 g).
+4. Volumetric-dominant cart (variant dimensions edited via admin to 60×40×30 → 14.4 kg volumetric).
 5. Unserviceable PIN `999999` → no price, message, no crash.
 6. Delhivery timeout (`DELHIVERY_BASE_URL` pointed at a black hole) → fallback price.
-7. Rate-limit response (503/429) → fallback after bounded retries.
+7. Throttle / 5xx → fallback after bounded retries.
 8. COD checkout with Delhivery rates.
 9. Cashfree checkout with Delhivery rates.
 10. Admin creates a fulfillment, enters AWB, marks shipped and delivered.
+11. Missing or non-numeric PIN → no request, "enter a 6-digit PIN" message.
+12. Embargo PIN (`remarks: "Embargo"`) → treated as not serviceable, distinct message.
 
 ## Phase 3: Email
 
@@ -215,7 +225,7 @@ Medusa `PaymentSessionStatus`: `pending` → `requires_more` → `authorized` �
 |---|---|---|---|
 | 0 | India seed, INR pricing, storefront defaults | Fresh reset, COD order #1 at ₹1,378, ₹ formatting, single-region API | Browser click-through of every page |
 | 1 | Cashfree provider, webhook signature gate, sync route, pending states, cart lock, reconciliation job, refund cap, admin widget | **Card payment end to end through the storefront UI**; **real webhooks delivered through a Cloudflare tunnel** created order #6; **failure** (insufficient funds) shows the friendly reason, retry allowed, no order; **USER_DROPPED** shows "not completed", retry allowed, no order; **PENDING** shows "do not pay again", retry disabled, no order; **offer applied** (cart ₹2,078, charged ₹1,978) records ₹2,078 captured and caps refunds at ₹1,978, shown in the admin widget; **cart edit blocked** while pending; **webhook never arrives** recovered by the reconciliation job into order #10 | Scenario 7's out-of-order variant; two-tab; browser-closed-after-pay |
-| 2 | Not started | — | Delhivery provider, calculated options, fallback |
+| 2 | Delhivery fulfillment provider (Surface + Express calculated options), chargeable weight, 5-min cache, flat fallback, unserviceable handling, storefront messages, manual AWB fulfilment | **Both modes priced in the browser** (₹45.68/₹48.04 to Bengaluru, ₹68.94/₹96.99 to Delhi — identical to Delhivery's own API); **heavy cart** 10 × 300 g scaled to ₹263.76/₹527.94; **volumetric-dominant** 60×40×30 cm (14.4 kg) quoted ₹460.08, matching Delhivery for 14,400 g; **unserviceable PIN 999999** → both radios disabled, "Unavailable", clear message, no crash; **missing/non-numeric PIN** → "enter a 6-digit PIN"; **API unreachable** → flat ₹79/₹149 fallback labelled as estimated, checkout still completes; **COD order #1** placed with Delhivery Surface at ₹45.68 in the total; **admin fulfilment** created, AWB `1234567890123` typed in, shipped and delivered, shown in the admin order page with a tracking link; 54 unit tests pass; build + lint clean | Cashfree checkout with a Delhivery rate (needs a fresh tunnel); live throttle-response test (proven from the API and unit-tested, not forced through the provider) |
 | 3 | Not started | — | SMTP provider, templates, subscribers |
 
 ### Bugs found and fixed during Phase 1 verification
@@ -231,6 +241,14 @@ Medusa `PaymentSessionStatus`: `pending` → `requires_more` → `authorized` �
 | The cart guard never blocked anything | `refreshPaymentCollectionForCartWorkflow` loads a cart with only payment-session **ids**, so the guard's `provider_id` lookup found nothing and every edit was allowed. An edit deletes the session, losing a payment that may still settle | The guard now loads the session rows itself before deciding |
 | A never-attempted UPI link looked like a payment in flight | `NOT_ATTEMPTED` was treated as "still settling", so a customer who never submitted anything saw "do not pay again" | No submitted attempt on an ACTIVE order is now `failed`, which is retryable |
 | The offer-funded refund cap was wrong | Cashfree keeps `order_amount` at the cart total and records the real charge in `payment_amount`; the cap read `order_amount`, so an admin could refund more than was ever collected | `collectedFrom` reads `payment_amount` from the successful attempt and reports the offer difference separately |
+
+### Bugs found and fixed during Phase 2 verification
+
+| Bug | Cause | Fix |
+|---|---|---|
+| A rejected Delhivery request was retried three times | The client retried every `DelhiveryUnavailableError`, but a 400 (invalid PIN/shipment) and a 401 (bad token) are final for that request | `DelhiveryUnavailableError` carries `retryable`; only throttles, 5xx and transport failures retry, and a final failure still falls back to the flat charge |
+| A missing PIN told the customer "we cannot deliver" | With no 6-digit PIN the storefront skips the request, so no `reason` came back and the generic unserviceable text was shown | The component passes `missingPincode` into the classifier, which now returns the "enter a 6-digit PIN" message |
+| Unserviceable options rendered as a blank price | The provider returns no `calculated_amount` (correct: `0` would mean free shipping), and the old UI printed `-` | The row reads "Unavailable", the radio is disabled, and a reason-specific message explains why |
 
 ### Card testing note
 
