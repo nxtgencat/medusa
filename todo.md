@@ -24,13 +24,17 @@ Branch: `feature/india-cashfree-delhivery-email` (never merged to `main`).
 | D16 | **One shipping mode per serviceability answer.** "One mode unavailable" is never produced by Delhivery: across 40+ PIN codes and two weight slabs, `md=S` and `md=E` always agreed (both priced or both refused). Serviceability is per PIN, not per mode. | Live API probes against `track.delhivery.com`. The UI still distinguishes both-unavailable from one-unavailable, because "one" can legitimately arise when a single request fails; see `availability.ts`. |
 | D17 | **Delhivery throttles with HTTP 200 + an XML body**, not 429. | Live API: `<?xml ...><root><detail>Request was throttled. Expected available in 5 seconds.</detail></root>` returned with status 200. The client detects the text before parsing JSON, otherwise a throttle reads as an empty quote. |
 | D18 | Unserviceable/missing PIN returns **no `calculated_amount`**, never `0`. | Medusa's provider contract: a result without `calculated_amount` means "price can't be resolved" and the option is disabled. `0` would be read as free shipping and let an undeliverable cart through. |
-| D19 | Shipping is always quoted as **`pt=Pre-paid`**. Delhivery bills COD with a handling charge (₹40 on a ₹52 base), but Medusa prices shipping at the delivery step, before a payment method exists, and the pricing context carries no payment collection, so a COD rate can never be requested. | `cartFieldsForCalculateShippingOptionsPrices` contains no payment fields. The COD handling charge is absorbed; see "Deviations" below. |
+| D19 | Shipping is always quoted as **`pt=Pre-paid`**. Delhivery bills COD with a handling charge (₹40 on a ₹52 base), but Medusa prices shipping at the delivery step, before a payment method exists, and the pricing context carries no payment collection, so a COD rate can never be requested. | `cartFieldsForCalculateShippingOptionsPrices` contains no payment fields. Partly recovered by the flat packaging amount (D32); the remainder is absorbed. See "Deviations" below. |
 | D20 | Manual fulfilment only; the **AWB is a native Medusa `FulfillmentLabel`** created by the admin's shipment step, not provider data. | `POST /admin/orders/:id/fulfillments` then `/shipments` with `labels[{tracking_number, tracking_url, label_url}]`; verified the admin order page renders it as a tracking link. |
 | D21 | Delivery dates come from Delhivery's **Expected TAT API**, cached like the rate, and are shown under each shipping option. The exact `expected_delivery_date` is preferred over the day count because Delhivery has already excluded Sundays and holidays. | Live: `tat: 4, expected_delivery_date: "2026-12-05"` for Surface to `560001`; `tat: 3` for Express. A failed TAT call never withholds the price. |
 | D22 | An ACTIVE Cashfree order with **no payment attempt is `idle`**, not `pending_authorization`. | Verified live: the order the payment step creates has `order_status: ACTIVE` and `payments: []`. Treating that as in-flight locked the cart and broke "go back and fix the address". `updatePayment` re-prices the gateway order to the cart, so no stale amount can be paid. |
 | D23 | Email is sent from **subscribers** via `sendEmail`, which owns the idempotency key and swallows send errors. | A replayed webhook never duplicates a mail (the notification module skips an existing key), and an SMTP failure can never roll back an order or payment. Verified: repeated events produced one email. |
 | D24 | **No payment-failed email.** Medusa emits no event when a checkout payment fails, because no order exists yet. | Checked the event reference: only `payment.captured` and `payment.refunded` exist. The failure is shown in the checkout UI with the friendly reason from Phase 1. Documented rather than wired to an event that never fires. |
 | D25 | Summary lines use **`item_total`**, not `subtotal`. | In Medusa v2 `subtotal` includes shipping, so printing it beside a shipping line made items look like they already contained shipping and the total looked wrong. Verified against a real order: ₹1,299.00 + ₹45.68 = ₹1,344.68. |
+| D32 | **Retail shipping = carrier + packaging + express premium, marked up, then rounded UP to the nearest ₹x9.** | Delhivery bills transport only, so its quote is not a sellable price. Packaging (₹30, same for both modes) recovers the box and packing time. Rounding last means a carrier price change can never produce loose paise. Rounding **up**, never to nearest, because rounding a cost down sells below cost. |
+| D33 | **Express carries its own premium (₹40) before rounding.** | Delhivery's express gap on a short lane is only ₹2.36 (Bengaluru 45.68 / 48.04). With ₹30 packaging and x9 rounding both options became **₹79**, which reads as a bug and gives no reason to choose the faster service. Verified after the fix: ₹79 and ₹119. |
+| D34 | **Fallbacks are carrier-equivalent (₹69 / ₹169), not retail figures**, and get no express premium. | The pipeline applies packaging and rounding to them, so an outage quotes **₹99 / ₹199** — the same shape and the same two prices the customer otherwise sees. Verified live with an invalid token: both options priced and were labelled as estimates. |
+| D35 | **Shipping is displayed with no paise**; item prices and totals keep them. | `formatINRShipping` (backend email) and `maximumFractionDigits: 0` (storefront shipping lines, collapsed summary, review, order page). A whole-rupee price with `.00` reads like a billed cost rather than a price. |
 
 ## Cashfree status mapping (verified against docs + sandbox)
 
@@ -256,6 +260,48 @@ form was a stub that only called `console.info`.
 ### Not done
 - No "password changed" notice (see D29 — no event exists).
 - A customer who is signed in and changes their password stays signed in; Medusa does not revoke existing sessions on password change, and this work does not add that.
+
+## Phase 5: Shipping price presentation
+
+Not in the original brief. Requested after review: the customer was seeing
+Delhivery's raw cost (₹45.68), with no packaging recovered and no control over
+how the number looked.
+
+### Verified prices
+
+| Destination | Carrier quote (S / E) | Charged (S / E) |
+|---|---|---|
+| Bengaluru `560001` | 45.68 / 48.04 | **₹79 / ₹119** |
+| Delhi | 68.94 / 96.99 | **₹99 / ₹169** |
+| 10 × 300 g | 233.76 / 477.94 | **₹269 / ₹549** |
+| Volumetric 60×40×30 (14.4 kg) | 430.08 / — | **₹469 / —** |
+| Delhivery unreachable (fallback) | — | **₹99 / ₹199**, labelled "estimated" |
+
+### Verified in the running store
+
+- Delivery step shows **₹79 / ₹119** with no decimals.
+- Selecting Surface collapses to "Delhivery Surface ₹79".
+- Review step shows "Delhivery Surface ₹79" (it used a different render path and
+  still showed `₹79.00` until fixed).
+- COD order #13 completed: total **₹1,378.00** = 1,299.00 items + 79 shipping.
+- Confirmation email raw MIME contains `Shipping: =E2=82=B979` — the correct
+  UTF-8 ₹, with the item and total lines keeping their paise.
+- With an invalid Delhivery token, both options still price at **₹99 / ₹199**,
+  show no arrival dates, and carry "Delivery charges for this address are
+  estimated."
+
+### Bugs found while building this
+
+| Bug | Cause | Fix |
+|---|---|---|
+| `roundUpToNineEnding(69.5)` returned **69** | Rounded to nearest, which is *below* the input and below cost | `Math.ceil` before adjusting to the x9, with a 1e-9 tolerance so float dust (69.0000000001) does not escalate to ₹79 |
+| Surface and Express both priced **₹79** | A ₹2.36 carrier gap is erased by ₹30 packaging and x9 rounding | Per-mode express premium, applied before rounding |
+| Fallback quoted **₹239** for express | The premium was applied to the operator's own configured figure | Premium applies only to live carrier quotes |
+| `₹79.00` in the review step and collapsed summary | `convertToLocale` defaults to 2 fraction digits; only the option list was fixed first | `maximumFractionDigits: 0` on every shipping display, plus a shipping-only `formatINRShipping` for email |
+| Test asserted "packaging before rounding" with arithmetic that passed either way | The chosen numbers happened to agree under both orders | Replaced with a case where rounding first leaves a non-x9 figure |
+
+96 unit tests pass (77 before this work). Build and lint clean apart from the
+pre-existing `import.meta` admin-widget error and 4 pre-existing warnings.
 
 ## Baseline record (before Phase 0)
 

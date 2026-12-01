@@ -1,4 +1,4 @@
-import { formatINR, renderEmail } from "../layout"
+import { formatINR, formatINRShipping, renderEmail } from "../layout"
 
 describe("formatINR", () => {
   it("formats with Indian digit grouping", () => {
@@ -13,6 +13,25 @@ describe("formatINR", () => {
     expect(formatINR(null)).toBe("₹0.00")
     expect(formatINR(undefined)).toBe("₹0.00")
     expect(formatINR("not a number")).toBe("₹0.00")
+  })
+})
+
+describe("formatINRShipping", () => {
+  it("drops paise so a price does not read like a billed cost", () => {
+    expect(formatINRShipping(79)).toBe("₹79")
+    expect(formatINRShipping(119)).toBe("₹119")
+    expect(formatINRShipping(199)).toBe("₹199")
+  })
+
+  it("keeps Indian digit grouping at higher amounts", () => {
+    expect(formatINRShipping(1269)).toBe("₹1,269")
+  })
+
+  it("handles strings and missing values without throwing", () => {
+    expect(formatINRShipping("79")).toBe("₹79")
+    expect(formatINRShipping(null)).toBe("₹0")
+    expect(formatINRShipping(undefined)).toBe("₹0")
+    expect(formatINRShipping("not a number")).toBe("₹0")
   })
 })
 

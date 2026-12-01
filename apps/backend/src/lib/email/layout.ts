@@ -224,3 +224,28 @@ export function formatINR(amount: number | string | null | undefined): string {
     maximumFractionDigits: 2,
   }).format(numeric)
 }
+
+/**
+ * Shipping, without paise.
+ *
+ * Every shipping price is a whole rupee ending in 9, so the `.00` is noise that
+ * makes a deliberate price read like a billed cost. Only the shipping line uses
+ * this: item prices and totals keep paise, because they can genuinely have
+ * them.
+ */
+export function formatINRShipping(
+  amount: number | string | null | undefined
+): string {
+  const numeric = typeof amount === "number" ? amount : Number(amount ?? 0)
+
+  if (!Number.isFinite(numeric)) {
+    return "₹0"
+  }
+
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(numeric)
+}

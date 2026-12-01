@@ -328,11 +328,13 @@ const Shipping: React.FC<ShippingProps> = ({
                             convertToLocale({
                               amount: option.amount!,
                               currency_code: cart?.currency_code,
+                              maximumFractionDigits: 0,
                             })
                           ) : quote?.amount != null ? (
                             convertToLocale({
                               amount: quote.amount,
                               currency_code: cart?.currency_code,
+                              maximumFractionDigits: 0,
                             })
                           ) : isLoadingPrices ? (
                             <Loader />
@@ -436,6 +438,7 @@ const Shipping: React.FC<ShippingProps> = ({
                             {convertToLocale({
                               amount: option.amount!,
                               currency_code: cart?.currency_code,
+                              maximumFractionDigits: 0,
                             })}
                           </span>
                         </Radio>
@@ -477,6 +480,7 @@ const Shipping: React.FC<ShippingProps> = ({
                   {convertToLocale({
                     amount: cart.shipping_methods!.at(-1)!.amount!,
                     currency_code: cart?.currency_code,
+                    maximumFractionDigits: 0,
                   })}
                 </Text>
                 {selectedEstimate && (

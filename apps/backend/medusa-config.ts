@@ -68,13 +68,30 @@ module.exports = defineConfig({
               token: process.env.DELHIVERY_TOKEN,
               baseUrl: process.env.DELHIVERY_BASE_URL,
               originPin: process.env.DELHIVERY_PICKUP_PINCODE,
+              // The fallbacks are carrier-equivalent figures, not the retail
+              // price: packaging and the x9 rounding are applied to them too,
+              // so an outage quotes 99 / 199 rather than a different shape of
+              // number that customers would notice.
               fallbackSurfaceAmount: numberFromEnv(
                 process.env.DELHIVERY_FALLBACK_SURFACE_AMOUNT,
-                99
+                69
               ),
               fallbackExpressAmount: numberFromEnv(
                 process.env.DELHIVERY_FALLBACK_EXPRESS_AMOUNT,
-                149
+                169
+              ),
+              // Same packaging for both modes: the box and the time are the
+              // same whichever service the customer picks.
+              packagingAmount: numberFromEnv(
+                process.env.DELHIVERY_PACKAGING_AMOUNT,
+                30
+              ),
+              // Delhivery's express premium can be as little as ₹2, which the
+              // packaging and x9 rounding would swallow, leaving both options
+              // priced the same. This keeps the faster service visibly faster.
+              expressPremiumAmount: numberFromEnv(
+                process.env.DELHIVERY_EXPRESS_PREMIUM_AMOUNT,
+                40
               ),
               markupPercent: numberFromEnv(
                 process.env.DELHIVERY_RATE_MARKUP_PERCENT,

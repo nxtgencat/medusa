@@ -192,6 +192,38 @@ Two calculated options, Surface and Express, priced live:
 - **Responses are parsed strictly**: Delhivery throttles with HTTP **200 plus an
   XML body**, so a status-code check alone would read a throttle as a quote.
 
+#### How the price the customer sees is built
+
+Delhivery bills transport only, so its quote is not the retail price:
+
+```
+carrier quote (per PIN, per mode)
+  + DELHIVERY_PACKAGING_AMOUNT        packing and handling, same for both modes
+  + DELHIVERY_EXPRESS_PREMIUM_AMOUNT  express only
+  x (1 + DELHIVERY_RATE_MARKUP_PERCENT / 100)
+  -> rounded UP to the nearest whole rupee ending in 9
+```
+
+Every shipping price therefore ends in 9 and has no paise: **₹79**, **₹119**,
+**₹199**. Two reasons. A raw ₹45.68 reads like a cost passed straight through,
+while ₹79 reads like a price; and ₹69 sits just under ₹70, which reads smaller
+for one rupee less.
+
+Rounding is **always up**, never to nearest, so shipping is never sold below cost.
+
+The **express premium** exists because Delhivery's own express gap can be ₹2.36
+(the Bengaluru lane quotes 45.68 and 48.04). Packaging plus rounding would
+flatten both to ₹79, showing two identical prices with no reason to pick the
+faster one. The premium keeps them distinct — ₹79 and ₹119.
+
+The **fallbacks are carrier-equivalent figures**, not retail ones: packaging and
+rounding apply to them too, so an outage quotes **₹99 / ₹199** rather than a
+different shape of number the customer would notice. They get no speed premium,
+since the operator sets the express figure directly.
+
+Prices live in `lib/delhivery/pricing.ts` and are covered by unit tests that
+assert the never-below-cost and always-x9 properties.
+
 Fulfilment stays manual: the admin creates the fulfilment and types the AWB in
 Medusa, which stores it as a native label and gives the customer a tracking link.
 
@@ -260,7 +292,9 @@ Every secret is an env var; nothing is committed. See
 | `DELHIVERY_TOKEN` | Delhivery API token |
 | `DELHIVERY_BASE_URL` | `https://track.delhivery.com` |
 | `DELHIVERY_PICKUP_PINCODE` | Warehouse PIN the rates ship from |
-| `DELHIVERY_FALLBACK_SURFACE_AMOUNT` / `_EXPRESS_` | Flat rate when unreachable |
+| `DELHIVERY_PACKAGING_AMOUNT` | Packing/handling added to every quote (`30`) |
+| `DELHIVERY_EXPRESS_PREMIUM_AMOUNT` | Extra for express before rounding (`40`) |
+| `DELHIVERY_FALLBACK_SURFACE_AMOUNT` / `_EXPRESS_` | Carrier-equivalent base when unreachable (`69` / `169` → ₹99 / ₹199) |
 | `DELHIVERY_RATE_MARKUP_PERCENT` | `0` passes Delhivery's cost through |
 | `SMTP_HOST` / `_PORT` / `_SECURE` | Mail transport |
 | `SMTP_USER` / `_PASS` / `_FROM` | Credentials and sender |

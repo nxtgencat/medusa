@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
-import { formatINR, type EmailItem } from "./layout"
+import { formatINR, formatINRShipping, type EmailItem } from "./layout"
 import type { OrderEmailAddress, OrderEmailInput } from "./templates"
 import { storefrontBase } from "./urls"
 
@@ -136,7 +136,7 @@ export function orderEmailInput(order: EmailOrder): OrderEmailInput {
     items: emailItems(order),
     // `subtotal` includes shipping in Medusa v2; `item_total` is the goods.
     subtotal: formatINR(order.item_total ?? order.subtotal),
-    shipping: formatINR(order.shipping_total),
+    shipping: formatINRShipping(order.shipping_total),
     ...(order.discount_total > 0
       ? { discount: `-${formatINR(order.discount_total)}` }
       : {}),

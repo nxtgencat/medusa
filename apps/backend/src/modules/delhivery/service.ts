@@ -17,6 +17,7 @@ import {
   chargeableWeight,
   type ShippableItem,
 } from "../../lib/delhivery/weight"
+import { retailShippingAmount } from "../../lib/delhivery/pricing"
 import {
   DelhiveryClient,
   DelhiveryUnavailableError,
@@ -38,13 +39,18 @@ const MODES = {
     mode: "S",
     label: "Delhivery Surface",
     description: "Economy delivery in 4-7 business days.",
-    fallbackAmount: 99,
+    /**
+     * Only used when an option carries an unusable `md`, so the mode cannot be
+     * identified. A carrier-equivalent figure, not a retail price: packaging
+     * and the x9 rounding are applied to it like any live quote.
+     */
+    fallbackAmount: 69,
   },
   express: {
     mode: "E",
     label: "Delhivery Express",
     description: "Priority delivery in 1-3 business days.",
-    fallbackAmount: 149,
+    fallbackAmount: 169,
   },
 } as const
 
@@ -59,7 +65,19 @@ export type DelhiveryOptions = {
   /** Flat charge used when Delhivery cannot be reached, per mode. */
   fallbackSurfaceAmount: number
   fallbackExpressAmount: number
-  /** Percentage added on top of Delhivery's quote. 0 passes the cost through. */
+  /**
+   * Packing and handling added to every carrier cost before rounding, in
+   * rupees. It is the same for all modes because a parcel needs the same box,
+   * filler and time either way. Kept in env so it can change without a deploy.
+   */
+  packagingAmount: number
+  /**
+   * Extra charged for express before rounding, in rupees. Delhivery's own
+   * premium on a short lane can be ₹2, which disappears once packaging and the
+   * x9 rounding are applied and would leave both options priced identically.
+   */
+  expressPremiumAmount: number
+  /** Percentage added on top of carrier + packaging. 0 leaves it unchanged. */
   markupPercent: number
 }
 
@@ -241,7 +259,11 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
     if (!modeKey) {
       // A misconfigured option must still price; the admin fixes the option.
       return {
-        calculated_amount: MODES.surface.fallbackAmount,
+        calculated_amount: retailShippingAmount({
+          carrierAmount: MODES.surface.fallbackAmount,
+          packagingAmount: this.options_.packagingAmount,
+          markupPercent: this.options_.markupPercent,
+        }),
         is_calculated_price_tax_inclusive: true,
         fallback: true,
         reason: "unknown_mode",
@@ -250,7 +272,15 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
 
     const mode = MODES[modeKey]
     const fallback = (): DelhiveryPrice => ({
-      calculated_amount: this.fallbackAmountFor(modeKey),
+      // No speed premium here: these figures are set by the operator, who can
+      // choose the express number directly. The premium exists only to keep a
+      // live express quote visibly above surface when Delhivery's own gap is a
+      // rupee or two.
+      calculated_amount: retailShippingAmount({
+        carrierAmount: this.fallbackAmountFor(modeKey),
+        packagingAmount: this.options_.packagingAmount,
+        markupPercent: this.options_.markupPercent,
+      }),
       is_calculated_price_tax_inclusive: true,
       fallback: true,
       reason: "delhivery_unavailable",
@@ -309,16 +339,29 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
           })
       )
 
-      // Delhivery quotes rupees and paise; Medusa stores major units, so the
-      // amount is passed through with no conversion.
-      const marked = rate.totalAmount * (1 + this.options_.markupPercent / 100)
+      // Delhivery quotes rupees and paise. Packaging and the ₹x9 rounding are
+      // applied here so the customer sees a price, not a carrier invoice; see
+      // lib/delhivery/pricing.ts for why the order of those steps matters.
+      const amount = retailShippingAmount({
+        carrierAmount: rate.totalAmount,
+        packagingAmount: this.options_.packagingAmount,
+        speedPremiumAmount:
+          modeKey === "express" ? this.options_.expressPremiumAmount : 0,
+        markupPercent: this.options_.markupPercent,
+      })
+
+      // A carrier answer that cannot become a price is treated as unavailable
+      // rather than as free shipping: 0 would be read as "no charge".
+      if (amount <= 0) {
+        return fallback()
+      }
 
       // The transit estimate is an extra, not part of the price: when it is
       // unavailable the quote is still valid, so it must never fail the cart.
       const tat = await this.estimatedTat(mode.mode, destinationPin)
 
       return {
-        calculated_amount: Math.round(marked * 100) / 100,
+        calculated_amount: amount,
         is_calculated_price_tax_inclusive: true,
         ...(tat
           ? {
