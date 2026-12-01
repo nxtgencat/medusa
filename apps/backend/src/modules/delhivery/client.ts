@@ -49,6 +49,22 @@ export type DelhiveryRate = {
   zone?: string
 }
 
+export type DelhiveryTatInput = {
+  originPin: string
+  destinationPin: string
+  /** `S` surface, `E` express. */
+  mode: string
+  /** `YYYY-MM-DD HH:mm`; Delhivery computes the date from it when given. */
+  pickupDate?: string
+}
+
+export type DelhiveryTat = {
+  /** Transit days from hand-over. */
+  days: number
+  /** Exact date Delhivery promises, already adjusted for Sundays and holidays. */
+  expectedDeliveryDate?: string
+}
+
 /** Network failure, timeout, throttle or 5xx: the caller may retry or fall back. */
 export class DelhiveryUnavailableError extends Error {
   /**
@@ -119,6 +135,49 @@ export class DelhiveryClient {
       cod: entry.cod === "Y",
       stateCode: entry.state_code,
       district: entry.district,
+    }
+  }
+
+  /**
+   * The estimated delivery window for one lane.
+   *
+   * Delhivery's TAT starts when the shipment is handed over, and the response
+   * carries both the day count and an exact date (holidays and Sundays are
+   * already skipped). `mot` must be the mode of transport: `S` surface, `E`
+   * express. A `success: false` answer means the lane has no TAT (for example a
+   * PIN that is not serviceable), which is not an outage.
+   */
+  async expectedTat(input: DelhiveryTatInput): Promise<DelhiveryTat | null> {
+    const params = new URLSearchParams({
+      origin_pin: input.originPin,
+      destination_pin: input.destinationPin,
+      mot: input.mode,
+      pdt: "B2C",
+    })
+
+    if (input.pickupDate) {
+      params.set("expected_pickup_date", input.pickupDate)
+    }
+
+    const payload = await this.request<{
+      success?: boolean
+      msg?: string
+      data?: { tat?: number; expected_delivery_date?: string } | ""
+    }>(`/api/dc/expected_tat?${params.toString()}`)
+
+    if (!payload?.success || !payload.data) {
+      return null
+    }
+
+    const days = Number(payload.data.tat)
+
+    if (!Number.isFinite(days) || days <= 0) {
+      return null
+    }
+
+    return {
+      days: Math.round(days),
+      expectedDeliveryDate: payload.data.expected_delivery_date,
     }
   }
 

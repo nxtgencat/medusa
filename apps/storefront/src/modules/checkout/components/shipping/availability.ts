@@ -12,6 +12,10 @@ export type PriceQuote = {
   fallback: boolean
   unserviceable: boolean
   reason: string | null
+  /** Transit days from the carrier, when it gave one. */
+  estimatedDays: number | null
+  /** Exact promised date, `YYYY-MM-DD`, when the carrier gave one. */
+  expectedDeliveryDate: string | null
 }
 
 export type DeliveryAvailability = {
@@ -39,7 +43,13 @@ export function toPriceQuote(
   option: HttpTypes.StoreCartShippingOption
 ): PriceQuote {
   const detail = option.calculated_price as
-    | { calculated_amount?: number | null; reason?: string; fallback?: boolean }
+    | {
+        calculated_amount?: number | null
+        reason?: string
+        fallback?: boolean
+        estimated_days?: number
+        expected_delivery_date?: string
+      }
     | null
     | undefined
 
@@ -55,7 +65,45 @@ export function toPriceQuote(
     fallback: detail?.fallback === true,
     unserviceable: amount === null,
     reason: detail?.reason ?? null,
+    estimatedDays:
+      typeof detail?.estimated_days === "number"
+        ? detail.estimated_days
+        : null,
+    expectedDeliveryDate: detail?.expected_delivery_date ?? null,
   }
+}
+
+/**
+ * One short line for the delivery estimate, from whichever figure the carrier
+ * gave. Prefers the exact date because it already accounts for Sundays and
+ * holidays; falls back to the day count.
+ */
+export function deliveryEstimateLabel(quote: PriceQuote | undefined): string | null {
+  if (!quote || quote.amount == null) {
+    return null
+  }
+
+  if (quote.expectedDeliveryDate) {
+    const date = new Date(`${quote.expectedDeliveryDate}T00:00:00`)
+
+    if (!Number.isNaN(date.getTime())) {
+      // en-IN keeps the Indian date order the rest of the store uses.
+      const formatted = date.toLocaleDateString("en-IN", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      })
+
+      return `Arrives by ${formatted}`
+    }
+  }
+
+  if (quote.estimatedDays != null) {
+    const plural = quote.estimatedDays === 1 ? "day" : "days"
+    return `Arrives in ${quote.estimatedDays} ${plural}`
+  }
+
+  return null
 }
 
 /**

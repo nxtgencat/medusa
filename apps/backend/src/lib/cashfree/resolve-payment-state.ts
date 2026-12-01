@@ -152,6 +152,16 @@ export async function resolveStorePaymentState({
         order_id: existingOrderId ?? undefined,
         retry_allowed: false,
       }
+    case "idle":
+      // Opened the payment step but never submitted anything: no money is in
+      // flight, so this is not "being confirmed" and must not tell the
+      // customer to stop paying.
+      return {
+        state: "none",
+        cashfree_order_id: cashfreeOrderId,
+        order_id: existingOrderId ?? undefined,
+        retry_allowed: true,
+      }
     case "canceled":
       return {
         state: "expired",

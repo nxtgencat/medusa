@@ -299,3 +299,86 @@ describe("DelhiveryClient.calculateRate", () => {
     ).rejects.toBeInstanceOf(DelhiveryUnavailableError)
   }, 15000)
 })
+
+describe("DelhiveryClient.expectedTat", () => {
+  it("returns the day count and the promised date", async () => {
+    mockFetch(
+      JSON.stringify({
+        success: true,
+        msg: "",
+        data: { tat: 6, expected_delivery_date: "2026-12-07" },
+      })
+    )
+
+    await expect(
+      client().expectedTat({
+        originPin: "518001",
+        destinationPin: "110053",
+        mode: "S",
+        pickupDate: "2026-12-01 10:00",
+      })
+    ).resolves.toEqual({ days: 6, expectedDeliveryDate: "2026-12-07" })
+  })
+
+  it("returns days alone when no pickup date was sent", async () => {
+    mockFetch(JSON.stringify({ success: true, data: { tat: 3 } }))
+
+    await expect(
+      client().expectedTat({
+        originPin: "518001",
+        destinationPin: "560001",
+        mode: "E",
+      })
+    ).resolves.toEqual({ days: 3, expectedDeliveryDate: undefined })
+  })
+
+  it("sends the mode and the B2C product type", async () => {
+    const fetchMock = mockFetch(
+      JSON.stringify({ success: true, data: { tat: 4 } })
+    )
+
+    await client().expectedTat({
+      originPin: "518001",
+      destinationPin: "560001",
+      mode: "S",
+    })
+
+    const url = String(fetchMock.mock.calls[0][0])
+
+    expect(url).toContain("mot=S")
+    expect(url).toContain("pdt=B2C")
+    expect(url).toContain("origin_pin=518001")
+    expect(url).toContain("destination_pin=560001")
+  })
+
+  it("returns null for a lane with no TAT instead of throwing", async () => {
+    // Verified live: an unserviceable PIN answers success:false, not an error.
+    mockFetch(
+      JSON.stringify({
+        success: false,
+        msg: " Destination pin not serviceable.",
+        data: "",
+      })
+    )
+
+    await expect(
+      client().expectedTat({
+        originPin: "518001",
+        destinationPin: "999999",
+        mode: "S",
+      })
+    ).resolves.toBeNull()
+  })
+
+  it("returns null when the day count is missing or zero", async () => {
+    mockFetch(JSON.stringify({ success: true, data: { tat: 0 } }))
+
+    await expect(
+      client().expectedTat({
+        originPin: "518001",
+        destinationPin: "110053",
+        mode: "S",
+      })
+    ).resolves.toBeNull()
+  })
+})

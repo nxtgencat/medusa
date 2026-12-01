@@ -130,6 +130,11 @@ async function assertCartIsEditable(
 
   const status = toSessionStatus(order)
 
+  // `idle` is an ACTIVE order nobody has tried to pay: creating a payment
+  // session creates a Cashfree order, so merely visiting the payment step
+  // leaves one behind. No attempt means no debit is possible, so the cart
+  // stays editable. If the customer parts with money later, they part with the
+  // amount on that order, which `updatePayment` keeps equal to the cart total.
   if (status === "pending_authorization") {
     throw locked(
       "A payment for this cart is still being confirmed. Wait a moment, or finish that payment before changing items, delivery or address."

@@ -4,6 +4,7 @@ import { setShippingMethod } from "@lib/data/cart"
 import { calculatePriceForShippingOption } from "@lib/data/fulfillment"
 import {
   classifyAvailability,
+  deliveryEstimateLabel,
   isDeliveryPincode,
   toPriceQuote,
   unserviceableMessage,
@@ -97,6 +98,11 @@ const Shipping: React.FC<ShippingProps> = ({
   )
   const fallbackQuote =
     quotes.find((quote) => quote.fallback && quote.amount != null) ?? null
+
+  const selectedOptionId = cart.shipping_methods?.at(-1)?.shipping_option_id
+  const selectedEstimate = selectedOptionId
+    ? deliveryEstimateLabel(calculatedPricesMap[selectedOptionId])
+    : null
 
   useEffect(() => {
     setIsLoadingPrices(true)
@@ -277,6 +283,7 @@ const Shipping: React.FC<ShippingProps> = ({
                 >
                   {_shippingMethods?.map((option) => {
                     const quote = calculatedPricesMap[option.id]
+                    const estimate = deliveryEstimateLabel(quote)
                     const isDisabled =
                       option.price_type === "calculated" &&
                       !isLoadingPrices &&
@@ -302,9 +309,19 @@ const Shipping: React.FC<ShippingProps> = ({
                           <MedusaRadio
                             checked={option.id === shippingMethodId}
                           />
-                          <span className="text-base-regular">
-                            {option.name}
-                          </span>
+                          <div className="flex flex-col">
+                            <span className="text-base-regular">
+                              {option.name}
+                            </span>
+                            {estimate && (
+                              <span
+                                className="text-small-regular text-ui-fg-subtle"
+                                data-testid="delivery-estimate"
+                              >
+                                {estimate}
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <span className="justify-self-end text-ui-fg-base">
                           {option.price_type === "flat" ? (
@@ -462,6 +479,11 @@ const Shipping: React.FC<ShippingProps> = ({
                     currency_code: cart?.currency_code,
                   })}
                 </Text>
+                {selectedEstimate && (
+                  <Text className="txt-medium text-ui-fg-subtle">
+                    {selectedEstimate}
+                  </Text>
+                )}
               </div>
             )}
           </div>

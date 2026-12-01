@@ -90,6 +90,10 @@ type DelhiveryPrice = {
   fallback?: boolean
   unserviceable?: boolean
   reason?: string
+  /** Transit days from Delhivery's TAT API, when it answered. */
+  estimated_days?: number
+  /** Exact date Delhivery promises, ISO `YYYY-MM-DD`. */
+  expected_delivery_date?: string
 }
 
 const modeForOption = (optionData: Record<string, unknown>): Mode | null => {
@@ -115,6 +119,28 @@ const modeKeyForOption = (
 const normalizePin = (value: unknown): string | null => {
   const digits = String(value ?? "").replace(/\D/g, "")
   return /^\d{6}$/.test(digits) ? digits : null
+}
+
+/**
+ * Delhivery computes the promised date from the pickup date, so the estimate
+ * has to start from when the parcel would actually leave: same day before the
+ * warehouse cut-off, otherwise the next day. Delhivery's own format is
+ * `YYYY-MM-DD HH:mm`.
+ */
+const PICKUP_CUTOFF_HOUR = 15
+
+function nextPickupWindow(now: Date = new Date()): string {
+  const pickup = new Date(now.getTime())
+
+  if (pickup.getHours() >= PICKUP_CUTOFF_HOUR) {
+    pickup.setDate(pickup.getDate() + 1)
+  }
+
+  const pad = (value: number) => String(value).padStart(2, "0")
+
+  return `${pickup.getFullYear()}-${pad(pickup.getMonth() + 1)}-${pad(
+    pickup.getDate()
+  )} 10:00`
 }
 
 class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
@@ -287,9 +313,19 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       // amount is passed through with no conversion.
       const marked = rate.totalAmount * (1 + this.options_.markupPercent / 100)
 
+      // The transit estimate is an extra, not part of the price: when it is
+      // unavailable the quote is still valid, so it must never fail the cart.
+      const tat = await this.estimatedTat(mode.mode, destinationPin)
+
       return {
         calculated_amount: Math.round(marked * 100) / 100,
         is_calculated_price_tax_inclusive: true,
+        ...(tat
+          ? {
+              estimated_days: tat.days,
+              expected_delivery_date: tat.expectedDeliveryDate,
+            }
+          : {}),
       }
     } catch (error) {
       if (error instanceof DelhiveryUnserviceableError) {
@@ -363,6 +399,39 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
     return modeKey === "express"
       ? this.options_.fallbackExpressAmount
       : this.options_.fallbackSurfaceAmount
+  }
+
+  /**
+   * Transit days for a lane, cached like the rate. Delhivery's TAT starts at
+   * hand-over, and the pickup date is passed so the promised date accounts for
+   * the days before dispatch.
+   *
+   * Any failure returns null: a delivery estimate is a helpful extra, never a
+   * reason to withhold a price or fail checkout.
+   */
+  protected async estimatedTat(
+    mode: string,
+    destinationPin: string
+  ): Promise<{ days: number; expectedDeliveryDate?: string } | null> {
+    try {
+      return await this.cached(
+        `tat:${mode}:${this.options_.originPin}:${destinationPin}`,
+        async () =>
+          this.client_.expectedTat({
+            originPin: this.options_.originPin,
+            destinationPin,
+            mode,
+            pickupDate: nextPickupWindow(),
+          })
+      )
+    } catch (error) {
+      this.logger_.warn(
+        `Delhivery TAT unavailable for ${mode} to ${destinationPin}: ${
+          (error as Error).message
+        }`
+      )
+      return null
+    }
   }
 
   /**

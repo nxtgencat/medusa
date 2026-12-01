@@ -33,11 +33,20 @@ export type ResolvedSessionStatus =
   | "pending_authorization"
   | "canceled"
   | "failed"
+  | "idle"
 
 /**
  * The single source of truth for turning a Cashfree order into Medusa's view
- * of a payment session. Everything (provider, storefront status, cron) reads
- * this instead of re-deriving the rules.
+ * of a payment session. Everything (provider, storefront status, cron, cart
+ * guard) reads this instead of re-deriving the rules.
+ *
+ * `idle` is the important distinction: an ACTIVE order that nobody has tried to
+ * pay yet. Creating a payment session creates a Cashfree order, so merely
+ * opening the payment step leaves one ACTIVE with no attempts. That carries no
+ * payment risk — no attempt means Cashfree cannot debit anything — and it must
+ * not be treated as a payment in flight, or the customer cannot go back and fix
+ * their address. If they later pay, they pay the amount on that order, and
+ * `updatePayment` re-prices the order to the cart whenever the cart changes.
  */
 export function toSessionStatus(order: CashfreeOrderLike): ResolvedSessionStatus {
   const payments = order.payments ?? []
@@ -67,10 +76,9 @@ export function toSessionStatus(order: CashfreeOrderLike): ResolvedSessionStatus
   // still be settling. Only call it failed when every attempt so far failed.
   const attempts = payments.filter((p) => p.payment_status !== "NOT_ATTEMPTED")
 
-  // A link/collect attempt that was created but never submitted is not a
-  // payment in flight; the customer can start another one right away.
-  if (!attempts.length) {
-    return payments.length ? "failed" : "pending_authorization"
+  // Nothing was ever submitted: no money can move, so this is not in flight.
+  if (!payments.length || !attempts.length) {
+    return "idle"
   }
 
   const allFailed = attempts.every(
@@ -105,7 +113,13 @@ export function canStartNewAttempt(status: CashfreeOrderStatus): boolean {
   )
 }
 
-/** Maps the resolved status onto Medusa's payment session status enum. */
+/**
+ * Maps the resolved status onto Medusa's payment session status enum.
+ *
+ * `idle` becomes `pending`: the session exists and can be paid or re-priced,
+ * but nothing is in flight. It is deliberately NOT `pending_authorization`,
+ * which Medusa reads as "an asynchronous debit may still settle".
+ */
 export function toPaymentSessionStatus(
   status: ResolvedSessionStatus
 ): PaymentSessionStatus {
@@ -118,5 +132,7 @@ export function toPaymentSessionStatus(
       return PaymentSessionStatus.CANCELED
     case "failed":
       return PaymentSessionStatus.ERROR
+    case "idle":
+      return PaymentSessionStatus.PENDING
   }
 }

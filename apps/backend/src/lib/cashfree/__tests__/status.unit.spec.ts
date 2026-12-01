@@ -28,9 +28,9 @@ describe("cashfree status mapping", () => {
     ).toBe("pending_authorization")
   })
 
-  it("keeps an untouched ACTIVE order pending_authorization", () => {
+  it("treats an ACTIVE order nobody attempted as idle, not in flight", () => {
     expect(toSessionStatus({ order_status: "ACTIVE", payments: [] })).toBe(
-      "pending_authorization"
+      "idle"
     )
   })
 
@@ -75,13 +75,13 @@ describe("cashfree status mapping", () => {
         order_status: "ACTIVE",
         payments: [{ payment_status: "NOT_ATTEMPTED" }],
       })
-    ).toBe("failed")
+    ).toBe("idle")
   })
 
-  it("keeps a never-attempted order with no attempts as pending", () => {
+  it("does not treat a never-attempted order as a payment in flight", () => {
     expect(
       toSessionStatus({ order_status: "ACTIVE", payments: [] })
-    ).toBe("pending_authorization")
+    ).toBe("idle")
   })
 
   it("marks PAID and every dead or dying state as terminal", () => {
@@ -113,5 +113,12 @@ describe("cashfree status mapping", () => {
     )
     expect(toPaymentSessionStatus("canceled")).toBe("canceled")
     expect(toPaymentSessionStatus("failed")).toBe("error")
+  })
+
+  it("never maps an untouched order to pending_authorization", () => {
+    // pending_authorization is what locks the cart and disables the pay
+    // button; an order nobody attempted must not reach it.
+    expect(toPaymentSessionStatus("idle")).toBe("pending")
+    expect(toPaymentSessionStatus("idle")).not.toBe("pending_authorization")
   })
 })
