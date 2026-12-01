@@ -55,6 +55,13 @@ rather than a carrier-level state.
 | 14 | Admin enters the AWB | `tracking_number = 1234567890123`, `label_url` and `tracking_url` stored on a native `FulfillmentLabel` |
 | 15 | Admin marks shipped | `shipped_at` set; admin order page shows the AWB as a tracking link |
 | 16 | Admin marks delivered | `delivered_at` set; order page shows "Delivered" |
+| 17 | Cashfree checkout with a Delhivery rate | Order #2, Delhivery Express ₹48.04, Cashfree charged ₹1,347.04, payment `completed`, exactly one payment |
+
+Order #2 was driven end to end in Chrome: address → Delhivery Express selected
+→ Cashfree Drop-in opened at **₹1,347.04** (proving the shipping charge reaches
+the gateway) → card `4706131211212123` → "pay without saving" → OTP `111000` →
+confirmation page showing ₹1,347.04 paid. The real webhook delivered through the
+Cloudflare tunnel completed the payment.
 
 Medusa requires `label_url` alongside `tracking_number` when creating a
 shipment — omitting it is rejected with `Field 'labels, 0, label_url' is
