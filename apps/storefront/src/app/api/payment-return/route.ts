@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   )
   const redirectStatus = searchParams.get("redirect_status")
 
-  // Without a country code the middleware resolves the customer's region and
+  // Without a country code the proxy resolves the customer's region and
   // prefixes it; either way every redirect below stays on this origin.
   const prefix = countryCode ? `/${countryCode}` : ""
   const rejected = () =>
