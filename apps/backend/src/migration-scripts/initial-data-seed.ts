@@ -34,8 +34,31 @@ const VARIANT_LENGTH = 20;
 const VARIANT_WIDTH = 15;
 const VARIANT_HEIGHT = 5;
 
-/** Placeholder shipping until the Delhivery options replace it in the next phase. */
-const PLACEHOLDER_SHIPPING_AMOUNT = 79;
+/**
+ * Delhivery is seeded as the shipping provider. The module stores a provider as
+ * `<identifier>_<id>`, the same shape as the built-in `manual_manual`.
+ */
+const DELHIVERY_PROVIDER_ID = "delhivery_delhivery"
+
+/**
+ * The two Delhivery billing modes. `data.md` is what the provider reads back
+ * to decide which service to quote, so it must match the provider's MODES map.
+ */
+const DELHIVERY_SURFACE = {
+  name: "Delhivery Surface",
+  mode: "S",
+  code: "delhivery-surface",
+  typeLabel: "Standard",
+  description: "Economy delivery in 4-7 business days.",
+}
+
+const DELHIVERY_EXPRESS = {
+  name: "Delhivery Express",
+  mode: "E",
+  code: "delhivery-express",
+  typeLabel: "Express",
+  description: "Priority delivery in 1-3 business days.",
+}
 
 const PRODUCT_IMAGES = {
   tshirt: [
@@ -189,6 +212,18 @@ export default async function initial_data_seed({
     },
   });
 
+  // Delhivery is registered at boot by the fulfillment module, so the row
+  // exists before the seed runs; linking it to the warehouse is what allows a
+  // Delhivery shipping option to be used from this location.
+  await link.create({
+    [Modules.STOCK_LOCATION]: {
+      stock_location_id: stockLocation.id,
+    },
+    [Modules.FULFILLMENT]: {
+      fulfillment_provider_id: DELHIVERY_PROVIDER_ID,
+    },
+  });
+
   logger.info("Seeding fulfillment data...");
   // This is created by a migration script in core.
   const { data: shippingProfileResult } = await query.graph({
@@ -225,22 +260,42 @@ export default async function initial_data_seed({
   await createShippingOptionsWorkflow(container).run({
     input: [
       {
-        name: "Standard Shipping",
-        price_type: "flat",
-        provider_id: "manual_manual",
+        name: DELHIVERY_SURFACE.name,
+        price_type: "calculated",
+        provider_id: DELHIVERY_PROVIDER_ID,
         service_zone_id: fulfillmentSet.service_zones[0].id,
         shipping_profile_id: shippingProfile.id,
+        data: { md: DELHIVERY_SURFACE.mode },
         type: {
-          label: "Standard",
-          description: "Delivered in 3-5 days.",
-          code: "standard",
+          label: DELHIVERY_SURFACE.typeLabel,
+          description: DELHIVERY_SURFACE.description,
+          code: DELHIVERY_SURFACE.code,
         },
-        prices: [
+        rules: [
           {
-            currency_code: CURRENCY_CODE,
-            amount: PLACEHOLDER_SHIPPING_AMOUNT,
+            attribute: "enabled_in_store",
+            value: "true",
+            operator: "eq",
+          },
+          {
+            attribute: "is_return",
+            value: "false",
+            operator: "eq",
           },
         ],
+      },
+      {
+        name: DELHIVERY_EXPRESS.name,
+        price_type: "calculated",
+        provider_id: DELHIVERY_PROVIDER_ID,
+        service_zone_id: fulfillmentSet.service_zones[0].id,
+        shipping_profile_id: shippingProfile.id,
+        data: { md: DELHIVERY_EXPRESS.mode },
+        type: {
+          label: DELHIVERY_EXPRESS.typeLabel,
+          description: DELHIVERY_EXPRESS.description,
+          code: DELHIVERY_EXPRESS.code,
+        },
         rules: [
           {
             attribute: "enabled_in_store",

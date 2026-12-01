@@ -10,6 +10,17 @@ require('./src/workflows/lock-cart-while-payment-pending')
 
 const REDIS_URL = process.env.REDIS_URL
 
+/**
+ * Env values arrive as strings; a malformed one would otherwise reach
+ * arithmetic as `NaN` and price a cart at nothing.
+ */
+function numberFromEnv(value: string | undefined, fallback: number): number {
+  const parsed = Number(value)
+  return value !== undefined && value !== '' && Number.isFinite(parsed)
+    ? parsed
+    : fallback
+}
+
 module.exports = defineConfig({
   projectConfig: {
     databaseUrl: process.env.DATABASE_URL,
@@ -35,6 +46,40 @@ module.exports = defineConfig({
               clientSecret: process.env.CASHFREE_CLIENT_SECRET,
               returnUrl: process.env.CASHFREE_RETURN_URL,
               webhookUrl: process.env.CASHFREE_WEBHOOK_URL,
+            },
+          },
+        ],
+      },
+    },
+    {
+      resolve: '@medusajs/medusa/fulfillment',
+      options: {
+        providers: [
+          // Kept enabled: existing manual shipping options and every
+          // fulfilment created so far use it.
+          {
+            resolve: '@medusajs/medusa/fulfillment-manual',
+            id: 'manual',
+          },
+          {
+            resolve: './src/modules/delhivery',
+            id: 'delhivery',
+            options: {
+              token: process.env.DELHIVERY_TOKEN,
+              baseUrl: process.env.DELHIVERY_BASE_URL,
+              originPin: process.env.DELHIVERY_PICKUP_PINCODE,
+              fallbackSurfaceAmount: numberFromEnv(
+                process.env.DELHIVERY_FALLBACK_SURFACE_AMOUNT,
+                99
+              ),
+              fallbackExpressAmount: numberFromEnv(
+                process.env.DELHIVERY_FALLBACK_EXPRESS_AMOUNT,
+                149
+              ),
+              markupPercent: numberFromEnv(
+                process.env.DELHIVERY_RATE_MARKUP_PERCENT,
+                0
+              ),
             },
           },
         ],

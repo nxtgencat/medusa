@@ -28,7 +28,11 @@ export default async function CheckoutForm({
     <div className="w-full grid grid-cols-1 gap-y-8">
       <Addresses cart={cart} customer={customer} />
 
-      <Shipping cart={cart} availableShippingMethods={shippingMethods} />
+      <Shipping
+        cart={cart}
+        availableShippingMethods={shippingMethods}
+        postalCode={cart.shipping_address?.postal_code ?? null}
+      />
 
       <Payment cart={cart} availablePaymentMethods={paymentMethods} />
 

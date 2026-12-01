@@ -2,6 +2,13 @@
 import { Radio, RadioGroup } from "@headlessui/react"
 import { setShippingMethod } from "@lib/data/cart"
 import { calculatePriceForShippingOption } from "@lib/data/fulfillment"
+import {
+  classifyAvailability,
+  isDeliveryPincode,
+  toPriceQuote,
+  unserviceableMessage,
+  type PriceQuote,
+} from "./availability"
 import { convertToLocale } from "@lib/util/money"
 import { CheckCircleSolid, Loader } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
@@ -18,6 +25,7 @@ const PICKUP_OPTION_OFF = "__PICKUP_OFF"
 type ShippingProps = {
   cart: HttpTypes.StoreCart
   availableShippingMethods: HttpTypes.StoreCartShippingOption[] | null
+  postalCode: string | null
 }
 
 function formatAddress(address: HttpTypes.StoreCartAddress) {
@@ -49,6 +57,7 @@ function formatAddress(address: HttpTypes.StoreCartAddress) {
 const Shipping: React.FC<ShippingProps> = ({
   cart,
   availableShippingMethods,
+  postalCode,
 }) => {
   const [isLoading, setIsLoading] = useState(false)
   const [isLoadingPrices, setIsLoadingPrices] = useState(true)
@@ -56,7 +65,7 @@ const Shipping: React.FC<ShippingProps> = ({
   const [showPickupOptions, setShowPickupOptions] =
     useState<string>(PICKUP_OPTION_OFF)
   const [calculatedPricesMap, setCalculatedPricesMap] = useState<
-    Record<string, number>
+    Record<string, PriceQuote>
   >({})
   const [error, setError] = useState<string | null>(null)
   const [shippingMethodId, setShippingMethodId] = useState<string | null>(
@@ -79,8 +88,26 @@ const Shipping: React.FC<ShippingProps> = ({
 
   const hasPickupOptions = !!_pickupMethods?.length
 
+  const quotes = Object.values(calculatedPricesMap)
+  const availability = classifyAvailability(
+    availableShippingMethods ?? [],
+    calculatedPricesMap,
+    isLoadingPrices,
+    !isDeliveryPincode(postalCode)
+  )
+  const fallbackQuote =
+    quotes.find((quote) => quote.fallback && quote.amount != null) ?? null
+
   useEffect(() => {
     setIsLoadingPrices(true)
+
+    if (!isDeliveryPincode(postalCode)) {
+      // Nothing to quote until a 6-digit PIN exists. The address step already
+      // gates this, so this is the state before the PIN is entered.
+      setCalculatedPricesMap({})
+      setIsLoadingPrices(false)
+      return
+    }
 
     if (_shippingMethods?.length) {
       const promises = _shippingMethods
@@ -89,25 +116,30 @@ const Shipping: React.FC<ShippingProps> = ({
 
       if (promises.length) {
         Promise.allSettled(promises).then((res) => {
-          const pricesMap: Record<string, number> = {}
+          const pricesMap: Record<string, PriceQuote> = {}
           res
             .filter((r) => r.status === "fulfilled")
             .forEach((p) => {
               if (p.value?.id) {
-                pricesMap[p.value.id] = p.value.amount ?? 0
+                pricesMap[p.value.id] = toPriceQuote(p.value)
               }
             })
 
           setCalculatedPricesMap(pricesMap)
           setIsLoadingPrices(false)
         })
+
+        return
       }
     }
+
+    setCalculatedPricesMap({})
+    setIsLoadingPrices(false)
 
     if (_pickupMethods?.find((m) => m.id === shippingMethodId)) {
       setShowPickupOptions(PICKUP_OPTION_ON)
     }
-  }, [availableShippingMethods])
+  }, [availableShippingMethods, postalCode])
 
   const handleEdit = () => {
     router.push(pathname + "?step=delivery", { scroll: false })
@@ -244,10 +276,11 @@ const Shipping: React.FC<ShippingProps> = ({
                   }}
                 >
                   {_shippingMethods?.map((option) => {
+                    const quote = calculatedPricesMap[option.id]
                     const isDisabled =
                       option.price_type === "calculated" &&
                       !isLoadingPrices &&
-                      typeof calculatedPricesMap[option.id] !== "number"
+                      (quote?.amount == null)
 
                     return (
                       <Radio
@@ -279,21 +312,52 @@ const Shipping: React.FC<ShippingProps> = ({
                               amount: option.amount!,
                               currency_code: cart?.currency_code,
                             })
-                          ) : calculatedPricesMap[option.id] ? (
+                          ) : quote?.amount != null ? (
                             convertToLocale({
-                              amount: calculatedPricesMap[option.id],
+                              amount: quote.amount,
                               currency_code: cart?.currency_code,
                             })
                           ) : isLoadingPrices ? (
                             <Loader />
                           ) : (
-                            "-"
+                            "Unavailable"
                           )}
                         </span>
                       </Radio>
                     )
                   })}
                 </RadioGroup>
+
+                {!isLoadingPrices && availability.nothingAvailable && (
+                  <p
+                    className="mb-4 text-small-regular text-ui-fg-subtle"
+                    data-testid="delivery-unserviceable-message"
+                  >
+                    {unserviceableMessage(availability.reason)}
+                  </p>
+                )}
+
+                {!isLoadingPrices && availability.oneUnavailable && (
+                  <p
+                    className="mb-4 text-small-regular text-ui-fg-subtle"
+                    data-testid="delivery-partial-message"
+                  >
+                    One delivery method could not be priced for this address.
+                    Choose another to continue.
+                  </p>
+                )}
+
+                {!isLoadingPrices &&
+                  !availability.nothingAvailable &&
+                  fallbackQuote && (
+                    <p
+                      className="mb-4 text-small-regular text-ui-fg-subtle"
+                      data-testid="delivery-fallback-message"
+                    >
+                      Delivery charges for this address are estimated. We will
+                      confirm them when your order is packed.
+                    </p>
+                  )}
               </div>
             </div>
           </div>
