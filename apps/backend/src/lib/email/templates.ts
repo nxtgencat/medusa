@@ -206,34 +206,6 @@ export function paymentConfirmedEmail(input: OrderEmailInput): RenderedEmail {
   })
 }
 
-/** Payment failed or the customer left the gateway. */
-export function paymentFailedEmail(
-  input: OrderEmailInput & { reason: string; retryUrl?: string }
-): RenderedEmail {
-  return renderEmail({
-    subject: `Order #${input.orderNumber}: payment did not go through`,
-    preheader: "Your cart is saved, so you can try again.",
-    blocks: [
-      { type: "heading", text: "Payment did not go through" },
-      { type: "paragraph", text: input.reason },
-      {
-        type: "paragraph",
-        text: "Your cart is saved. Nothing has been charged, and you can complete the payment whenever you are ready.",
-      },
-      ...summaryBlocks(input),
-      ...(input.retryUrl
-        ? [
-            {
-              type: "button" as const,
-              label: "Try payment again",
-              href: input.retryUrl,
-            },
-          ]
-        : []),
-    ],
-  })
-}
-
 /** Order cancelled by the store or the customer. */
 export function orderCanceledEmail(
   input: OrderEmailInput & { refundNote?: string }

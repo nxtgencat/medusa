@@ -2,7 +2,6 @@ import {
   orderCanceledEmail,
   orderPlacedEmail,
   paymentConfirmedEmail,
-  paymentFailedEmail,
   paymentPendingEmail,
   refundIssuedEmail,
   shipmentEmail,
@@ -38,7 +37,6 @@ describe("order emails", () => {
     expect(orderPlacedEmail(input).subject).toContain("#12")
     expect(paymentPendingEmail({ ...input, amount: "₹1,344.68" }).subject).toContain("#12")
     expect(paymentConfirmedEmail(input).subject).toContain("#12")
-    expect(paymentFailedEmail({ ...input, reason: "Declined" }).subject).toContain("#12")
     expect(orderCanceledEmail(input).subject).toContain("#12")
     expect(shipmentEmail({ ...input, awb: "1234567890123" }).subject).toContain("#12")
   })
@@ -71,18 +69,6 @@ describe("order emails", () => {
 
     expect(email.text).toContain("do not pay again")
     expect(email.text).toContain("₹1,344.68")
-  })
-
-  it("gives a failed payment a reason and a retry link", () => {
-    const email = paymentFailedEmail({
-      ...input,
-      reason: "The payment was declined by the bank.",
-      retryUrl: "https://shop.example.com/in/checkout",
-    })
-
-    expect(email.text).toContain("declined by the bank")
-    expect(email.text).toContain("https://shop.example.com/in/checkout")
-    expect(email.text).toContain("cart is saved")
   })
 
   it("does not promise a refund on cancellation unless one is noted", () => {
