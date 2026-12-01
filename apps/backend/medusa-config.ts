@@ -141,15 +141,49 @@ module.exports = defineConfig({
         ],
       },
     },
-    // Cache stays in memory unless a Redis URL is provided.
-    ...(REDIS_URL
-      ? [
+    // The analytics plugin resolves `Modules.CACHE` unconditionally, so one must
+    // always be registered: Redis when a URL is provided, in-memory otherwise.
+    // Without this the plugin throws before it can render anything.
+    REDIS_URL
+      ? {
+          key: Modules.CACHE,
+          resolve: '@medusajs/medusa/cache-redis',
+          options: { redisUrl: REDIS_URL },
+        }
+      : {
+          key: Modules.CACHE,
+          resolve: '@medusajs/cache-inmemory',
+          options: {},
+        },
+    // The invoices plugin stores each generated PDF through `Modules.FILE`.
+    // The local provider writes to a directory on disk and serves it from the
+    // backend's /static route. `upload_dir` is an env var so a deployment can
+    // point it at a persistent volume instead of the working directory: the
+    // directory must survive a redeploy or every invoice link breaks.
+    {
+      resolve: '@medusajs/medusa/file',
+      options: {
+        providers: [
           {
-            key: Modules.CACHE,
-            resolve: '@medusajs/medusa/cache-redis',
-            options: { redisUrl: REDIS_URL },
+            resolve: '@medusajs/medusa/file-local',
+            id: 'local',
+            options: {
+              upload_dir: process.env.FILE_UPLOAD_DIR ?? 'static',
+              backend_url: `${process.env.BACKEND_URL ?? 'http://localhost:9000'}/static`,
+            },
           },
-        ]
-      : []),
+        ],
+      },
+    },
+  ],
+  plugins: [
+    {
+      resolve: '@agilo/medusa-analytics-plugin',
+      options: {},
+    },
+    {
+      resolve: '@agilo/medusa-invoices-plugin',
+      options: {},
+    },
   ],
 })
