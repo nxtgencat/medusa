@@ -2,7 +2,7 @@
 
 import { HttpTypes } from "@medusajs/types"
 import { AlertCircle, Loader2 } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
 
 import { setShippingMethod } from "@lib/data/cart"
@@ -41,21 +41,15 @@ export function ShippingOptions({
   const currentMethodId = cart.shipping_methods?.at(-1)?.shipping_option_id ?? null
   const [selected, setSelected] = useState<string | null>(currentMethodId)
 
-  const deliveryMethods = useMemo(
-    () =>
-      availableShippingMethods.filter(
-        (method) =>
-          (
-            method as unknown as {
-              service_zone?: { fulfillment_set?: { type?: string } }
-            }
-          ).service_zone?.fulfillment_set?.type !== "pickup"
-      ),
-    [availableShippingMethods]
-  )
-
-  /** Stable strings so effects do not re-run on new array/object identities. */
-  const methodKey = deliveryMethods.map((method) => method.id).join(",")
+  /**
+   * Stable strings so the quote effect never re-runs on a new array identity.
+   * The cart's items and the option list are new objects on every render, and
+   * depending on them re-quoted forever.
+   */
+  const methodKey = availableShippingMethods
+    .map((method) => method.id)
+    .filter(Boolean)
+    .join(",")
   const itemKey = (cart.items ?? [])
     .map((item) => `${item.id}:${item.quantity}`)
     .join(",")
@@ -63,8 +57,6 @@ export function ShippingOptions({
   useEffect(() => {
     let cancelled = false
 
-    // Derived from the same values the effect depends on, so the dependency
-    // array can list them honestly instead of hiding a stale closure.
     const methods = availableShippingMethods.filter(
       (method) =>
         (
@@ -100,10 +92,9 @@ export function ShippingOptions({
     return () => {
       cancelled = true
     }
-    // Keyed on values, not array identities: the cart's items array and the
-    // option list are new objects on every render, and depending on them
-    // re-quoted forever. A rate depends on the destination and on what is in
-    // the cart, because the provider prices chargeable weight.
+    // Keyed on values only: the arrays themselves change identity every render.
+    // A rate depends on the destination and on what is in the cart, because the
+    // provider prices chargeable weight.
   }, [availableShippingMethods, cart.id, itemKey, hasPincode, methodKey])
 
   const nothingAvailable = quotes.length > 0 && quotes.every((quote) => quote.price.amount === null)

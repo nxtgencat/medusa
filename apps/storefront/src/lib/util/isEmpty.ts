@@ -1,11 +1,11 @@
-export const isObject = (input: unknown) => input instanceof Object
+export const isObject = (input: unknown) =>
+  typeof input === "object" && input !== null && !Array.isArray(input)
+
 export const isArray = (input: unknown) => Array.isArray(input)
-export const isEmpty = (input: unknown) => {
-  return (
-    input === null ||
-    input === undefined ||
-    (isObject(input) && Object.keys(input as Record<string, unknown>).length === 0) ||
-    (isArray(input) && (input as unknown[]).length === 0) ||
-    (typeof input === "string" && input.trim().length === 0)
-  )
-}
+
+export const isEmpty = (input: unknown) =>
+  input === null ||
+  input === undefined ||
+  (typeof input === "string" && input.trim() === "") ||
+  (isArray(input) && input.length === 0) ||
+  (isObject(input) && Object.keys(input as object).length === 0)

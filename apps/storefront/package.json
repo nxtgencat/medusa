@@ -13,7 +13,8 @@
     "start": "next start -p 8000",
     "lint": "eslint .",
     "analyze": "ANALYZE=true next build",
-    "seed:catalogue": "tsx scripts/seed-srishti.ts"
+    "seed:catalogue": "tsx scripts/seed-srishti.ts",
+    "check:unused": "knip --include files,exports,types"
   },
   "dependencies": {
     "@adyen/adyen-web": "^6.46.0",
@@ -50,6 +51,7 @@
     "babel-loader": "^8.2.3",
     "eslint": "^9.13.0",
     "eslint-config-next": "16.3.8",
+    "knip": "^6.50.0",
     "postcss": "^8.4.8",
     "prettier": "^2.8.8",
     "tailwindcss": "^3.0.23",

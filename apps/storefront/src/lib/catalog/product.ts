@@ -98,4 +98,3 @@ export const defaultVariant = (product: HttpTypes.StoreProduct) =>
   product.variants?.find((variant) => (variant.inventory_quantity ?? 0) > 0) ??
   product.variants?.[0]
 
-export const visiblePrice = productPrice

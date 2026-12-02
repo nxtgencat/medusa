@@ -1,26 +1,13 @@
-export const OPTION_VALUE_QUERY_KEY = "optionValueIds"
-
+/** The variant option ids parsed from the listing's URL search params. */
 export type OptionValueIds = string[]
 
+export const OPTION_VALUE_QUERY_KEY = "optionValueIds"
+
+/** Reads `optionValueIds` from a search param, accepting one or many. */
 export const parseOptionValueIds = (
-  searchParams: URLSearchParams | Record<string, string | string[] | undefined>
+  searchParams: Record<string, string | string[] | undefined>
 ): OptionValueIds => {
-  if (typeof (searchParams as URLSearchParams).getAll === "function") {
-    const values = (searchParams as URLSearchParams).getAll(OPTION_VALUE_QUERY_KEY)
-    return Array.from(new Set(values.filter(Boolean)))
-  }
-
-  const paramValue = (
-    searchParams as Record<string, string | string[] | undefined>
-  )[OPTION_VALUE_QUERY_KEY]
-
-  if (Array.isArray(paramValue)) {
-    return Array.from(new Set(paramValue.filter(Boolean)))
-  }
-
-  if (typeof paramValue === "string" && paramValue.length > 0) {
-    return paramValue.split(",").filter(Boolean)
-  }
-
-  return []
+  const value = searchParams[OPTION_VALUE_QUERY_KEY]
+  const list = Array.isArray(value) ? value : value ? [value] : []
+  return list.flatMap((entry) => entry.split(",")).filter(Boolean)
 }

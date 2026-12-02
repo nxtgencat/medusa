@@ -39,9 +39,9 @@ test.describe.serial("account surfaces", () => {
     await expect(page.getByTestId("welcome-message")).toBeVisible()
     await expect(page.getByTestId("overview-page-wrapper")).toBeVisible()
     const nav = page.getByTestId("account-nav")
-    await expect(nav.getByTestId("orders-link")).toBeVisible()
-    await expect(nav.getByTestId("profile-link")).toBeVisible()
-    await expect(nav.getByTestId("addresses-link")).toBeVisible()
+    await expect(nav.getByRole("link", { name: "Orders" })).toBeVisible()
+    await expect(nav.getByRole("link", { name: "Profile" })).toBeVisible()
+    await expect(nav.getByRole("link", { name: "Addresses" })).toBeVisible()
   })
 
   test("profile form shows the customer's details", async ({ page }) => {
@@ -58,9 +58,8 @@ test.describe.serial("account surfaces", () => {
 
     const before = await page.getByTestId("address-container").count()
     await page.getByTestId("add-address-button").click()
-    await expect(page.getByTestId("add-address-modal")).toBeVisible()
-
-    const modal = page.getByTestId("add-address-modal")
+    const modal = page.getByRole("dialog")
+    await expect(modal).toBeVisible()
     await modal.getByTestId("first-name-input").fill("Asha")
     await modal.getByTestId("last-name-input").fill("Rao")
     await modal.getByTestId("address-1-input").fill("9 Market Road")
@@ -84,18 +83,31 @@ test.describe.serial("account surfaces", () => {
     await goto(page, "/account/orders")
     await expect(page.getByTestId("orders-page-wrapper")).toBeVisible()
     const orderCard = page.getByTestId("order-card")
-    const empty = page.getByTestId("no-orders-container")
+    const empty = page.getByText(/no orders yet/i)
     await expect(orderCard.or(empty)).toBeVisible({ timeout: 20_000 })
   })
 })
 
 test.describe("policy pages", () => {
-  for (const path of ["/shipping", "/returns", "/terms", "/privacy", "/contact"]) {
+  for (const path of ["/shipping", "/returns", "/terms", "/privacy", "/faq", "/care", "/help"]) {
     test(`${path} renders a policy page`, async ({ page }) => {
       await goto(page, path)
       await expect(page.getByTestId("policy-page")).toBeVisible()
     })
   }
+
+  test("/contact offers a real channel, not a form that discards a message", async ({ page }) => {
+    await goto(page, "/contact")
+    await expect(page.getByRole("heading", { level: 1, name: /write to a person/i })).toBeVisible()
+    await expect(page.getByRole("link", { name: /whatsapp/i }).first()).toHaveAttribute(
+      "href",
+      /wa\.me/
+    )
+    await expect(page.getByRole("link", { name: /care@/i }).first()).toHaveAttribute(
+      "href",
+      /^mailto:/
+    )
+  })
 })
 
 test.describe("checkout guards", () => {

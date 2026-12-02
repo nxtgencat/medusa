@@ -74,11 +74,3 @@ export const formatDate = (value: string | Date): string => {
     year: "numeric",
   }).format(date)
 }
-
-export const formatDateShort = (value: string | Date): string => {
-  const date = typeof value === "string" ? new Date(value) : value
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "numeric",
-    month: "short",
-  }).format(date)
-}

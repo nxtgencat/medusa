@@ -15,6 +15,3 @@ export const SORT_OPTIONS = [
 ] as const
 
 export type SortId = (typeof SORT_OPTIONS)[number]["id"]
-
-export const priceBandLabel = (id: PriceBandId) =>
-  PRICE_BANDS.find((band) => band.id === id)?.label ?? id

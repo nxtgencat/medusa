@@ -2,9 +2,10 @@ import { defineConfig, devices } from "@playwright/test"
 
 /**
  * Runs against the already-running stack:
- *   backend  http://localhost:9000
+ *   backend    http://localhost:9000
  *   storefront http://localhost:8000
- * A fresh customer address is created per run, so no seeded account is needed.
+ * `e2e/auth.setup.ts` registers one customer and saves the session for the
+ * tests that need an account.
  */
 export default defineConfig({
   testDir: "./e2e",
@@ -21,7 +22,20 @@ export default defineConfig({
     actionTimeout: 20_000,
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
-    { name: "mobile", use: { ...devices["Pixel 7"] }, testMatch: /responsive\.spec\.ts/ },
+    {
+      name: "setup",
+      testMatch: /auth\.setup\.ts/,
+    },
+    {
+      name: "desktop",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+      dependencies: ["setup"],
+    },
+    {
+      name: "responsive",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: /responsive\.spec\.ts/,
+      dependencies: ["setup"],
+    },
   ],
 })
