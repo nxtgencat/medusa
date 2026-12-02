@@ -1,4 +1,3 @@
-import { listCategories } from "@lib/data/categories"
 import { listCollections } from "@lib/data/collections"
 import { listRegions } from "@lib/data/regions"
 import { UCP_MCP_PATH, UCP_REST_BASE_PATH } from "@lib/ucp/ucp"
@@ -9,12 +8,16 @@ import {
   STORE_NAME,
 } from "@lib/util/site"
 
+/**
+ * The agent index. It lists the pages this storefront actually serves: the
+ * shop, the collection realms, search, the buying form and the policies. The
+ * starter's `/store` and category routes are gone, so they are not advertised.
+ */
 export async function GET(request: Request) {
   const origin = getRequestOrigin(request)
 
-  const [regions, categories, { collections }] = await Promise.all([
+  const [regions, { collections }] = await Promise.all([
     listRegions(),
-    listCategories({ fields: "name,handle,parent_category_id", limit: 50 }),
     listCollections({ fields: "title,handle", limit: "50" }),
   ])
 
@@ -24,22 +27,20 @@ export async function GET(request: Request) {
     new Set(regions.map((r) => r.currency_code?.toUpperCase()).filter(Boolean))
   )
 
-  const links = [
-    ...categories
-      .filter((c) => !c.parent_category_id)
-      .map((c) => `- [${c.name}](${base}/categories/${c.handle})`),
-    ...collections.map((c) => `- [${c.title}](${base}/collections/${c.handle})`),
-  ]
+  const links = collections.map((c) => `- [${c.title}](${base}/collections/${c.handle})`)
 
   const body = `# ${STORE_NAME}
 
-> Online store. Ships to ${countries.length} countries. Prices in ${currencies.join(", ")}.
+> Devotional sculptures, 3D printed and finished by hand. Ships to ${countries.length} ${
+    countries.length === 1 ? "country" : "countries"
+  }. Prices in ${currencies.join(", ")}.
 
 URLs are prefixed with a two-letter country code that sets currency and pricing, for example \`${base}\`. Available country codes: ${countries.join(", ")}.
 
 ## Shop
-- [All products](${base}/store)
+- [All sculptures](${base}/shop)
 ${links.join("\n")}
+- [Our story](${base}/craft)
 - Search: ${base}/search?q={query}
 
 ## Buying
@@ -50,8 +51,10 @@ ${links.join("\n")}
 - [Cart](${base}/cart)
 
 ## Policies
-- [Shipping information](${base}/shipping)
-- [Return policy](${base}/returns)
+- [Shipping and packing](${base}/shipping)
+- [Returns](${base}/returns)
+- [Care guide](${base}/care)
+- [FAQ](${base}/faq)
 - [Terms of service](${base}/terms)
 - [Privacy policy](${base}/privacy)
 - [Contact](${base}/contact)
@@ -65,8 +68,8 @@ ${links.join("\n")}
 
   return new Response(body, {
     headers: {
-      "Content-Type": "text/markdown; charset=utf-8",
-      "Cache-Control": "public, max-age=3600",
+      "content-type": "text/plain; charset=utf-8",
+      "cache-control": "public, max-age=300",
     },
   })
 }
