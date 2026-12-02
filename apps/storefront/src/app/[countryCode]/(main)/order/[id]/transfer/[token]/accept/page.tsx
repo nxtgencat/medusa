@@ -1,41 +1,26 @@
 import { acceptTransferRequest } from "@lib/data/orders"
-import { Heading, Text } from "@modules/common/components/ui"
-import TransferImage from "@modules/order/components/transfer-image"
+import { NoticePanel } from "@modules/design/states"
 
-export default async function TransferPage({
+export default async function TransferResultPage({
   params,
 }: {
   params: Promise<{ id: string; token: string }>
 }) {
   const { id, token } = await params
-
   const { success, error } = await acceptTransferRequest(id, token)
 
   return (
-    <div className="flex flex-col gap-y-4 items-start w-2/5 mx-auto mt-10 mb-20">
-      <TransferImage />
-      <div className="flex flex-col gap-y-6">
-        {success && (
-          <>
-            <Heading level="h1" className="text-xl text-zinc-900">
-              Order transfered!
-            </Heading>
-            <Text className="text-zinc-600">
-              Order {id} has been successfully transfered to the new owner.
-            </Text>
-          </>
-        )}
-        {!success && (
-          <>
-            <Text className="text-zinc-600">
-              There was an error accepting the transfer. Please try again.
-            </Text>
-            {error && (
-              <Text className="text-red-500">Error message: {error}</Text>
-            )}
-          </>
-        )}
-      </div>
+    <div className="container-page max-w-2xl py-12 md:py-16">
+      <NoticePanel
+        eyebrow={`Order ${id}`}
+        title={success ? "Order transferred" : "That did not work"}
+        body={
+          success
+            ? "The order now belongs to the new owner."
+            : (error ?? "The request may have expired. Open your account to check the order.")
+        }
+        action={{ label: "Go to your orders", href: "/account/orders" }}
+      />
     </div>
   )
 }

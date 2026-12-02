@@ -1,4 +1,4 @@
-import LocalizedClientLink from "@modules/common/components/localized-client-link"
+import Link from "next/link"
 
 export default function CheckoutLayout({
   children,
@@ -11,7 +11,7 @@ export default function CheckoutLayout({
     <div className="relative w-full bg-white small:min-h-screen">
       <div className="h-[72px] border-b border-hairline-light bg-white">
         <nav className="container-page flex h-full items-center justify-between">
-          <LocalizedClientLink
+          <Link
             href="/cart"
             className="flex flex-1 basis-0 items-center gap-2 text-[12px] font-semibold text-clay-600 transition-colors hover:text-clay-800"
             data-testid="back-to-cart-link"
@@ -26,8 +26,8 @@ export default function CheckoutLayout({
               />
             </svg>
             Back to cart
-          </LocalizedClientLink>
-          <LocalizedClientLink
+          </Link>
+          <Link
             href="/"
             className="inline-flex items-center"
             aria-label="Srishti Artlier, home"
@@ -40,7 +40,7 @@ export default function CheckoutLayout({
               height={96}
               className="h-8 w-auto"
             />
-          </LocalizedClientLink>
+          </Link>
           <div className="flex-1 basis-0" />
         </nav>
       </div>

@@ -1,10 +1,14 @@
 "use client"
 
-import { syncCashfreePayment, clearCompletedCart } from "@lib/data/cashfree"
 import { HttpTypes } from "@medusajs/types"
-import { Button } from "@modules/common/components/ui"
+import { Loader2 } from "lucide-react"
 import { useParams, useRouter } from "next/navigation"
-import React, { useState } from "react"
+import { useState } from "react"
+
+import { clearCompletedCart, syncCashfreePayment } from "@lib/data/cashfree"
+
+import { Button } from "@modules/design/button"
+
 import ErrorMessage from "../error-message"
 
 type CashfreeCheckout = {
@@ -26,9 +30,7 @@ declare global {
 
 const SDK_URL = "https://sdk.cashfree.com/js/v3/cashfree.js"
 const CASHFREE_MODE =
-  process.env.NEXT_PUBLIC_CASHFREE_MODE === "production"
-    ? "production"
-    : "sandbox"
+  process.env.NEXT_PUBLIC_CASHFREE_MODE === "production" ? "production" : "sandbox"
 
 // The SDK must be loaded and instantiated once per page, never per click.
 let cashfreePromise: Promise<CashfreeCheckout> | null = null
@@ -61,6 +63,10 @@ function loadCashfree(): Promise<CashfreeCheckout> {
   return cashfreePromise
 }
 
+/**
+ * Cashfree's Drop-in. The payment is never judged from the modal's own answer:
+ * whatever it returns, the server re-checks the gateway and decides.
+ */
 const CashfreePaymentButton = ({
   cart,
   notReady,
@@ -82,9 +88,7 @@ const CashfreePaymentButton = ({
 
   const handlePayment = async () => {
     if (!paymentSessionId) {
-      setErrorMessage(
-        "The payment could not be started. Refresh the page and try again."
-      )
+      setErrorMessage("The payment could not be started. Refresh the page and try again.")
       return
     }
 
@@ -100,7 +104,6 @@ const CashfreePaymentButton = ({
       })
 
       // A closed modal is not a failed payment: the debit may still settle.
-      // Always let the server decide, from Cashfree itself.
       if (result.error || result.paymentDetails || result.redirect) {
         const payment = await syncCashfreePayment(cart.id)
 
@@ -148,16 +151,13 @@ const CashfreePaymentButton = ({
       <Button
         disabled={notReady || submitting}
         onClick={handlePayment}
-        size="large"
-        isLoading={submitting}
+        size="lg"
         data-testid={dataTestId}
       >
+        {submitting ? <Loader2 size={15} className="animate-spin" /> : null}
         Pay and place order
       </Button>
-      <ErrorMessage
-        error={errorMessage}
-        data-testid="cashfree-payment-error-message"
-      />
+      <ErrorMessage error={errorMessage} data-testid="cashfree-payment-error-message" />
     </>
   )
 }

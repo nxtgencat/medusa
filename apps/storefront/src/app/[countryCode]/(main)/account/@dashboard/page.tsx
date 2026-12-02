@@ -1,22 +1,25 @@
 import { Metadata } from "next"
-
-import Overview from "@modules/account/components/overview"
 import { notFound } from "next/navigation"
+
 import { retrieveCustomer } from "@lib/data/customer"
 import { listOrders } from "@lib/data/orders"
+import { AccountOverview } from "@modules/account/components/overview"
 
 export const metadata: Metadata = {
   title: "Account",
   description: "Overview of your account activity.",
+  robots: { index: false, follow: false },
 }
 
-export default async function OverviewTemplate() {
-  const customer = await retrieveCustomer().catch(() => null)
-  const orders = (await listOrders().catch(() => null)) || null
+export default async function AccountOverviewPage(props: {
+  params: Promise<{ countryCode: string }>
+}) {
+  const { countryCode } = await props.params
+  const [customer, orders] = await Promise.all([
+    retrieveCustomer().catch(() => null),
+    listOrders().catch(() => null),
+  ])
+  if (!customer) notFound()
 
-  if (!customer) {
-    notFound()
-  }
-
-  return <Overview customer={customer} orders={orders} />
+  return <AccountOverview countryCode={countryCode} customer={customer} orders={orders} />
 }

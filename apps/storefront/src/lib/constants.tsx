@@ -1,7 +1,4 @@
 import { CreditCard } from "@medusajs/icons"
-import Bancontact from "@modules/common/icons/bancontact"
-import Ideal from "@modules/common/icons/ideal"
-import PayPal from "@modules/common/icons/paypal"
 import React from "react"
 
 /* Map of payment provider_id to their title and icon. Add in any payment providers you want to use. */
@@ -12,18 +9,6 @@ export const paymentInfoMap: Record<
   pp_stripe_stripe: {
     title: "Credit card",
     icon: <CreditCard />,
-  },
-  "pp_stripe-ideal_stripe": {
-    title: "iDeal",
-    icon: <Ideal />,
-  },
-  "pp_stripe-bancontact_stripe": {
-    title: "Bancontact",
-    icon: <Bancontact />,
-  },
-  pp_paypal_paypal: {
-    title: "PayPal",
-    icon: <PayPal />,
   },
   pp_system_default: {
     title: "Cash on delivery",
@@ -58,6 +43,20 @@ const ADYEN_PREFIX = "pp_adyen_"
 const adyenInfo = {
   title: "Card, Apple Pay, or Google Pay",
   icon: <CreditCard />,
+}
+
+/**
+ * Short, honest descriptions for the payment providers the store can offer.
+ * Titles and brand icons stay in the starter's payment map; this only adds the
+ * one line of explanation the checkout step shows under each option.
+ */
+export const paymentDescription = (providerId?: string): string => {
+  if (!providerId) return ""
+  if (isCashfree(providerId)) return "UPI, cards, netbanking and wallets, secured by Cashfree."
+  if (isStripeLike(providerId)) return "Cards and supported wallets, secured by Stripe."
+  if (isAdyen(providerId)) return "Cards, Apple Pay or Google Pay, secured by Adyen."
+  if (isManual(providerId)) return "Pay in cash when the courier arrives."
+  return "The order is placed with this method."
 }
 
 export const getPaymentInfo = (providerId?: string) => {

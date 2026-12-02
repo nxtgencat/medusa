@@ -1,39 +1,14 @@
 import { Metadata } from "next"
 
-import { getStorePolicies } from "@lib/data/store-policies"
-import { PoliciesUnavailable, PolicyPage } from "@modules/policies/templates"
-
-export const dynamic = "force-static"
-export const revalidate = 60
+import { StaticPage } from "@modules/content/templates/static-page"
 
 export const metadata: Metadata = {
-  title: "Return policy",
-  description: "How to return items and get a refund.",
+  title: "Returns",
 }
 
-export default async function ReturnsPage(props: {
+export default async function Page(props: {
   params: Promise<{ countryCode: string }>
 }) {
   const { countryCode } = await props.params
-  const { current } = await getStorePolicies(countryCode)
-
-  return (
-    <PolicyPage title="Return policy">
-      {current ? (
-        <>
-          <p>
-            You can return items within {current.returnWindowDays} days of
-            delivery. Items are returned by mail.
-          </p>
-          <p>
-            {current.freeReturns
-              ? "Return shipping is free."
-              : "Return shipping costs are paid by the customer."}
-          </p>
-        </>
-      ) : (
-        <PoliciesUnavailable />
-      )}
-    </PolicyPage>
-  )
+  return <StaticPage page="returns" countryCode={countryCode} />
 }

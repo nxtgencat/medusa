@@ -1,12 +1,9 @@
-import { Metadata } from "next"
+import { AuthForms } from "@modules/account/templates/auth-forms"
 
-import LoginTemplate from "@modules/account/templates/login-template"
-
-export const metadata: Metadata = {
-  title: "Sign in",
-  description: "Sign in to your Medusa Store account.",
-}
-
-export default function Login() {
-  return <LoginTemplate />
+/** The `@login` slot renders when there is no customer. */
+export default async function LoginPage(props: {
+  params: Promise<{ countryCode: string }>
+}) {
+  const { countryCode } = await props.params
+  return <AuthForms countryCode={countryCode} />
 }

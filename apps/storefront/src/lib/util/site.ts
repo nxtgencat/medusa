@@ -1,7 +1,9 @@
 import "server-only"
 import { headers } from "next/headers"
 
-export const STORE_NAME = "Medusa Store"
+import { brand } from "@lib/brand"
+
+export const STORE_NAME = brand.name
 
 export const DEFAULT_COUNTRY_CODE = (
   process.env.NEXT_PUBLIC_DEFAULT_REGION || "in"

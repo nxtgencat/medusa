@@ -1,15 +1,10 @@
 import { expect, type Page } from "@playwright/test"
 
 export const COUNTRY = "in"
-export const CURRENCY = "₹"
-
-/** Prices render as e.g. "₹1299" or "$12.00"; assert a currency symbol and digits. */
-export const PRICE = /\d/
+export const TEST_PASSWORD = "supersecret1"
 
 export const uniqueEmail = () =>
-  `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`
-
-export const TEST_PASSWORD = "supersecret1"
+  `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.test`
 
 /** Visit a path with the country prefix unless it already has one. */
 export async function goto(page: Page, path: string) {
@@ -19,11 +14,18 @@ export async function goto(page: Page, path: string) {
 }
 
 /**
- * Pick the first product in the catalogue that has a working "add to cart" path.
- * Returns the product handle. Works against the starter card and the migrated one.
+ * The nav cart badge is an accessible button labelled "Cart, N items"; the
+ * assertion on the count is what matters, not how the number is rendered.
  */
+export async function cartBadgeCount(page: Page): Promise<number> {
+  const label = await page.getByTestId("nav-cart-link").getAttribute("aria-label")
+  const match = /(\d+)/.exec(label ?? "")
+  return match ? Number(match[1]) : 0
+}
+
+/** Open the first product from the shop listing and return its handle. */
 export async function openFirstProduct(page: Page): Promise<string> {
-  await goto(page, "/store")
+  await goto(page, "/shop")
   const firstCard = page.locator('a[href*="/products/"]').first()
   await expect(firstCard).toBeVisible()
   const href = await firstCard.getAttribute("href")
@@ -35,31 +37,20 @@ export async function openFirstProduct(page: Page): Promise<string> {
 
 /** Add one unit of the currently open product to the cart. */
 export async function addCurrentProductToCart(page: Page) {
-  await expect(
-    page.getByTestId("product-container").getByTestId("product-title")
-  ).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
   const add = page.getByTestId("add-product-button")
   await expect(add).toBeEnabled()
   await add.click()
   await expect(add).toBeEnabled({ timeout: 20_000 })
 }
 
-export async function openCart(page: Page) {
-  await goto(page, "/cart")
-  await expect(page.getByTestId("cart-container")).toBeVisible()
-}
-
 export async function goToCheckout(page: Page) {
-  // The starter opens a checkout step only when `?step=` names it; with no
-  // param every step is collapsed. The address step is the entry point.
+  // The address step is the entry point; the open step is in the URL.
   await goto(page, "/checkout?step=address")
   await expect(page.getByTestId("checkout-container")).toBeVisible()
 }
 
-/**
- * Fill the address step. Fields are the starter's test ids; they are reused by
- * the migrated address step so the behaviour assertion stays identical.
- */
+/** Fill the address step. Field ids are the starter's, reused by the new UI. */
 export async function fillAddress(page: Page, email: string) {
   await expect(page.getByTestId("shipping-first-name-input")).toBeVisible()
   await page.getByTestId("shipping-first-name-input").fill("Asha")
@@ -71,10 +62,6 @@ export async function fillAddress(page: Page, email: string) {
   await page.getByTestId("shipping-province-input").fill("Karnataka")
   await page.getByTestId("shipping-email-input").fill(email)
   await page.getByTestId("shipping-phone-input").fill("9876543210")
-  const sameBilling = page.locator('input[name="same_as_billing"]')
-  if (await sameBilling.isVisible().catch(() => false)) {
-    await sameBilling.check().catch(() => undefined)
-  }
 }
 
 /** Move from the address step to the delivery step. */
@@ -82,6 +69,7 @@ export async function submitAddress(page: Page) {
   const submit = page.getByTestId("submit-address-button")
   await expect(submit).toBeEnabled()
   await submit.click()
+  await expect(page).toHaveURL(/step=delivery/, { timeout: 30_000 })
   await expect(page.getByTestId("delivery-options-container")).toBeVisible({
     timeout: 30_000,
   })
@@ -90,47 +78,31 @@ export async function submitAddress(page: Page) {
 /** Choose the first priced delivery option and continue to payment. */
 export async function chooseDelivery(page: Page) {
   const options = page.getByTestId("delivery-option-radio")
-  await expect(options.first()).toBeVisible({ timeout: 30_000 })
-  const count = await options.count()
-  let chosen = false
-  for (let index = 0; index < count; index += 1) {
-    const radio = options.nth(index)
-    if (await radio.isEnabled()) {
-      await radio.click()
-      chosen = true
-      break
-    }
-  }
-  expect(chosen, "at least one delivery option is selectable").toBeTruthy()
+  await expect(options.first()).toBeVisible({ timeout: 45_000 })
+  await expect(options.first()).toBeEnabled({ timeout: 45_000 })
+  await options.first().click()
   const submit = page.getByTestId("submit-delivery-option-button")
   await expect(submit).toBeEnabled()
   await submit.click()
-  // Advancing opens the payment heading; the provider radios have no stable id.
-  await expect(page.getByRole("heading", { name: "Payment" })).toBeVisible({
-    timeout: 30_000,
-  })
-  await expect(page.getByRole("radiogroup").first()).toBeVisible({
-    timeout: 30_000,
-  })
+  await expect(page).toHaveURL(/step=payment/, { timeout: 30_000 })
+  await expect(page.getByTestId("payment-methods-container")).toBeVisible()
 }
 
-/**
- * Choose manual (cash on delivery) if the backend offers it, then move to review.
- * Manual payment needs no gateway, so this stays a pure Medusa workflow test.
- */
+/** Choose cash on delivery, the provider that needs no gateway. */
 export async function chooseManualPayment(page: Page) {
-  const radios = page.getByRole("radio", { name: /cash on delivery/i })
-  await expect(radios.first()).toBeVisible({ timeout: 30_000 })
-  await radios.first().click()
+  const cod = page.getByRole("radio", { name: /cash on delivery/i })
+  await expect(cod).toBeVisible({ timeout: 30_000 })
+  await cod.click()
   const submit = page.getByTestId("submit-payment-button")
   await expect(submit).toBeEnabled()
   await submit.click()
+  await expect(page).toHaveURL(/step=review/, { timeout: 30_000 })
   await expect(page.getByTestId("submit-order-button")).toBeVisible({
     timeout: 30_000,
   })
 }
 
-/** Provider-agnostic order placement: clicks whatever the review step offers. */
+/** Provider-agnostic order placement. */
 export async function placeOrder(page: Page) {
   const button = page.getByTestId("submit-order-button")
   await expect(button).toBeEnabled()
@@ -148,6 +120,7 @@ export async function registerCustomer(page: Page, email: string) {
   await page.getByTestId("phone-input").fill("9876543210")
   await page.getByTestId("register-button").click()
 }
+
 export async function loginCustomer(page: Page, email: string) {
   await goto(page, "/account")
   await page.getByTestId("email-input").fill(email)

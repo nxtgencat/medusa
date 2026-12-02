@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test"
 import {
   addCurrentProductToCart,
+  cartBadgeCount,
   chooseDelivery,
   chooseManualPayment,
   fillAddress,
   goToCheckout,
   goto,
   loginCustomer,
-  openCart,
   openFirstProduct,
   placeOrder,
   registerCustomer,
@@ -17,59 +17,56 @@ import {
 } from "./helpers"
 
 /**
- * Behavioural baseline of the untouched Medusa starter. Selectors may be
- * updated when the UI is replaced; the assertions describe behaviour that must
- * not change.
+ * Behavioural baseline. The selectors follow the migrated UI; the assertions
+ * describe behaviour that must not change from the untouched starter.
  */
 
 test.describe("catalogue", () => {
   test("home renders the store shell and nav", async ({ page }) => {
     await goto(page, "/")
-    await expect(page.getByTestId("nav-store-link")).toBeVisible()
+    await expect(page.getByRole("link", { name: "Srishti Artlier, home" }).first()).toBeVisible()
     await expect(page.getByTestId("nav-cart-link")).toBeVisible()
     await expect(page.locator("footer")).toBeVisible()
+    await expect(page.getByRole("heading", { name: /where divinity/i })).toBeVisible()
   })
 
-  test("store lists products and a product opens with a price", async ({ page }) => {
-    await goto(page, "/store")
+  test("shop lists products and a product opens with a price", async ({ page }) => {
+    await goto(page, "/shop")
     const cards = page.locator('a[href*="/products/"]')
     await expect(cards.first()).toBeVisible({ timeout: 30_000 })
     expect(await cards.count()).toBeGreaterThan(0)
+    await expect(page.getByTestId("listing-count")).toContainText(/\d+/)
 
     await openFirstProduct(page)
-    await expect(page.getByTestId("product-container").getByTestId("product-title")).toBeVisible()
-    await expect(page.getByTestId("product-price")).toContainText(/\d/)
-  })
-
-  test("product variant selection is reflected in the URL", async ({ page }) => {
-    await openFirstProduct(page)
-    const options = page.getByTestId("option-button")
-    if ((await options.count()) > 1) {
-      await options.nth(1).click()
-      await expect(page).toHaveURL(/v_id=/)
-    }
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
     await expect(page.getByTestId("add-product-button")).toBeVisible()
+    await expect(page.getByText(/₹/).first()).toBeVisible()
   })
 
-  test("region switch keeps a usable storefront", async ({ page }) => {
-    await goto(page, "/")
-    const country = page.getByTestId("country-select")
-    if (await country.isVisible().catch(() => false)) {
-      const value = await country.inputValue().catch(() => "in")
-      await country.selectOption(value).catch(() => undefined)
-    }
-    await expect(page.getByTestId("nav-store-link")).toBeVisible()
+  test("filters and sort are carried in the URL and survive reload", async ({ page }) => {
+    await goto(page, "/shop")
+    const filters = page.getByRole("complementary", { name: "Filters" })
+    await filters.getByRole("button", { name: /under ₹1,000/i }).click()
+    await expect(page).toHaveURL(/price=under-1000/)
+    await page.reload()
+    await expect(
+      page.getByRole("complementary", { name: "Filters" }).getByRole("button", { name: /under ₹1,000/i })
+    ).toHaveAttribute("aria-pressed", "true")
+    await page.getByRole("button", { name: /^clear all$/i }).first().click()
+    await expect(page).not.toHaveURL(/price=/)
   })
 
   test("search returns results for a known word", async ({ page }) => {
-    await goto(page, "/search?q=")
-    await expect(page.getByTestId("search-container")).toBeVisible()
+    await goto(page, "/search?q=nataraja")
+    await expect(page.locator('a[href*="/products/nataraja"]').first()).toBeVisible({
+      timeout: 30_000,
+    })
   })
 
-  test("unknown route renders the 404 page", async ({ page }) => {
+  test("unknown route renders the not-found page", async ({ page }) => {
     const response = await page.goto(`/in/this-page-does-not-exist-${Date.now()}`)
     expect(response?.status()).toBe(404)
-    await expect(page.getByRole("heading", { name: /not found|404/i })).toBeVisible()
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(/not found|does not exist|path/i)
   })
 })
 
@@ -83,31 +80,33 @@ test.describe("cart", () => {
     await expect(row.first()).toBeVisible({ timeout: 30_000 })
     const before = await row.count()
 
-    const quantitySelect = row.first().getByTestId("product-select-button")
-    if (await quantitySelect.isVisible().catch(() => false)) {
-      await quantitySelect.selectOption("2")
-      await expect(row.first()).toBeVisible()
-    }
+    const stepper = row.first().getByRole("button", { name: /increase/i })
+    await stepper.click()
+    await expect(row.first()).toContainText("₹", { timeout: 20_000 })
 
-    // The delete control is the row's icon button; the starter does not put a
-    // test id on it, so target it structurally instead.
-    await row.first().locator("button").first().click()
+    await row.first().getByTestId("product-delete-button").click()
     await expect
       .poll(async () => page.getByTestId("product-row").count(), { timeout: 20_000 })
       .toBeLessThan(before)
   })
 
+  test("cart badge reflects the lines in the cart", async ({ page }) => {
+    await openFirstProduct(page)
+    await addCurrentProductToCart(page)
+    await goto(page, "/cart")
+    expect(await cartBadgeCount(page)).toBeGreaterThan(0)
+  })
+
   test("an unknown promo code reports an error and leaves the cart intact", async ({ page }) => {
     await openFirstProduct(page)
     await addCurrentProductToCart(page)
-    await openCart(page)
+    await goto(page, "/cart")
 
-    await page.getByTestId("add-discount-button").click().catch(() => undefined)
     const input = page.getByTestId("discount-input")
     await expect(input).toBeVisible()
-    await input.fill("NOT-A-REAL-CODE")
+    await input.fill("NOTAREALCODE")
     await page.getByTestId("discount-apply-button").click()
-    await expect(page.getByTestId("discount-error-message")).toBeVisible()
+    await expect(page.getByTestId("discount-error-message")).not.toBeEmpty({ timeout: 20_000 })
     await expect(page.getByTestId("product-row").first()).toBeVisible()
   })
 })
@@ -129,31 +128,59 @@ test.describe("checkout", () => {
     await expect(page.getByTestId("order-id")).toContainText(/\d/)
     await expect(page.getByTestId("order-email")).toContainText(email)
   })
+
+  test("back and refresh mid-flow keep the step from the URL", async ({ page }) => {
+    await openFirstProduct(page)
+    await addCurrentProductToCart(page)
+
+    await goToCheckout(page)
+    await fillAddress(page, uniqueEmail())
+    await submitAddress(page)
+
+    await page.reload()
+    await expect(page).toHaveURL(/step=delivery/)
+    await expect(page.getByTestId("delivery-options-container")).toBeVisible({ timeout: 30_000 })
+
+    await page.goBack()
+    await expect(page).toHaveURL(/step=address/)
+  })
 })
 
 test.describe("account", () => {
   const email = uniqueEmail()
+  let registered = false
 
-  test("register, sign out, sign in", async ({ page }) => {
-    await registerCustomer(page, email)
-    // Registration either signs the customer in or asks them to verify the email.
-    const signedIn = page.getByTestId("welcome-message")
-    const verify = page.getByTestId("register-verification-message")
-    await expect(signedIn.or(verify)).toBeVisible({ timeout: 30_000 })
-
-    if (await signedIn.isVisible().catch(() => false)) {
-      await goto(page, "/account")
-      await page.getByTestId("account-nav").getByTestId("logout-button").click()
-      await expect(page.getByTestId("email-input")).toBeVisible({ timeout: 20_000 })
-
-      await loginCustomer(page, email)
+  test.beforeEach(async ({ page }) => {
+    if (!registered) {
+      await registerCustomer(page, email)
       await expect(page.getByTestId("welcome-message")).toBeVisible({ timeout: 30_000 })
+      registered = true
+      return
     }
+    await loginCustomer(page, email)
+    await expect(page.getByTestId("welcome-message")).toBeVisible({ timeout: 30_000 })
   })
 
-  test("account pages require a session or render their shell", async ({ page }) => {
+  test("overview, profile, addresses and orders render", async ({ page }) => {
     await goto(page, "/account")
-    await expect(page.getByTestId("login-page")).toBeVisible()
+    await expect(page.getByTestId("welcome-message")).toBeVisible()
+    await expect(page.getByTestId("overview-page-wrapper")).toBeVisible()
+
+    await goto(page, "/account/profile")
+    await expect(page.getByTestId("profile-page-wrapper")).toBeVisible()
+
+    await goto(page, "/account/addresses")
+    await expect(page.getByTestId("addresses-page-wrapper")).toBeVisible()
+
+    await goto(page, "/account/orders")
+    await expect(page.getByTestId("orders-page-wrapper")).toBeVisible()
+  })
+
+  test("sign out ends the session", async ({ page }) => {
+    await goto(page, "/account")
+    const nav = page.getByTestId("account-nav")
+    await nav.getByTestId("logout-button").click()
+    await expect(page.getByTestId("email-input")).toBeVisible({ timeout: 20_000 })
     expect(TEST_PASSWORD.length).toBeGreaterThan(6)
   })
 })

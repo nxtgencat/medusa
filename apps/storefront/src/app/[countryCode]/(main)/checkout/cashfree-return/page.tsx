@@ -1,19 +1,22 @@
-import { syncCashfreePayment, retrievePaymentState } from "@lib/data/cashfree"
-import { retrieveCart } from "@lib/data/cart"
-import { getCacheTag, removeCartId } from "@lib/data/cookies"
-import { Heading, Text } from "@modules/common/components/ui"
 import { Metadata } from "next"
 import { revalidateTag } from "next/cache"
 import { redirect } from "next/navigation"
 
+import { retrieveCart } from "@lib/data/cart"
+import { retrievePaymentState, syncCashfreePayment } from "@lib/data/cashfree"
+import { getCacheTag, removeCartId } from "@lib/data/cookies"
+
+import { NoticePanel } from "@modules/design/states"
+
 export const metadata: Metadata = {
   title: "Confirming your payment",
+  robots: { index: false, follow: false },
 }
 
 /**
  * Where Cashfree sends the browser back. The query string is never trusted:
- * the backend asks Cashfree for the real state and completes the cart when
- * the payment landed. A webhook that got there first is fine, both sides are
+ * the backend asks Cashfree for the real state and completes the cart when the
+ * payment landed. A webhook that got there first is fine, both sides are
  * idempotent.
  */
 export default async function CashfreeReturnPage(props: {
@@ -23,15 +26,14 @@ export default async function CashfreeReturnPage(props: {
   const cart = await retrieveCart()
 
   if (!cart) {
-    // Already completed by the webhook: the confirmation page owns the rest.
     return (
-      <div className="content-container py-24 text-center">
-        <Heading level="h1" className="text-2xl-regular mb-4">
-          Payment received
-        </Heading>
-        <Text className="text-ui-fg-subtle">
-          Your order is confirmed. Check your email for the details.
-        </Text>
+      <div className="bg-sandal-50">
+        <NoticePanel
+          eyebrow="Payment"
+          title="Payment received"
+          body="Your order is confirmed. Check your email for the details."
+          action={{ label: "Go to the home page", href: `/${countryCode}` }}
+        />
       </div>
     )
   }
@@ -49,26 +51,20 @@ export default async function CashfreeReturnPage(props: {
   }
 
   const current = await retrievePaymentState(cart.id)
+  const failed = current.state === "failed" || current.state === "expired"
 
   return (
-    <div className="content-container py-24 max-w-lg mx-auto text-center">
-      <Heading level="h1" className="text-2xl-regular mb-4">
-        {current.state === "failed" || current.state === "expired"
-          ? "Payment not completed"
-          : "Confirming your payment"}
-      </Heading>
-      <Text className="text-ui-fg-subtle">
-        {current.message ??
-          "We are confirming your payment with the bank. You can safely close this page; we will email you the result."}
-      </Text>
-      <div className="mt-8">
-        <a
-          href={`/${countryCode}/checkout?step=review`}
-          className="text-ui-fg-interactive hover:text-ui-fg-interactive-hover"
-        >
-          Back to checkout
-        </a>
-      </div>
+    <div className="bg-sandal-50">
+      <NoticePanel
+        eyebrow="Payment"
+        title={failed ? "Payment not completed" : "Confirming your payment"}
+        body={
+          current.message ??
+          "We are confirming your payment with the bank. You can safely close this page; we will email you the result."
+        }
+        action={{ label: "Back to checkout", href: `/${countryCode}/checkout?step=review` }}
+        secondary={{ label: "Go to your orders", href: `/${countryCode}/account/orders` }}
+      />
     </div>
   )
 }

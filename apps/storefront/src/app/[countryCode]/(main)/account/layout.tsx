@@ -1,20 +1,37 @@
 import { retrieveCustomer } from "@lib/data/customer"
-// TODO: Re-add Toaster component when needed
-import AccountLayout from "@modules/account/templates/account-layout"
+import { Toaster } from "@modules/design/toaster"
 
-export default async function AccountPageLayout({
+import { AccountShell } from "@modules/account/templates/account-shell"
+
+/** Resolves the customer once, then renders either the dashboard or sign-in. */
+export default async function AccountLayout({
   dashboard,
   login,
+  params,
 }: {
   dashboard?: React.ReactNode
   login?: React.ReactNode
+  params: Promise<{ countryCode: string }>
 }) {
-  const customer = await retrieveCustomer().catch(() => null)
+  const [{ countryCode }, customer] = await Promise.all([
+    params,
+    retrieveCustomer().catch(() => null),
+  ])
 
   return (
-    <AccountLayout customer={customer}>
-      {customer ? dashboard : login}
-      {/* TODO: Re-add Toaster component when needed */}
-    </AccountLayout>
+    <>
+      {customer ? (
+        <AccountShell
+          countryCode={countryCode}
+          email={customer.email ?? ""}
+          firstName={customer.first_name ?? null}
+        >
+          {dashboard}
+        </AccountShell>
+      ) : (
+        login
+      )}
+      <Toaster />
+    </>
   )
 }

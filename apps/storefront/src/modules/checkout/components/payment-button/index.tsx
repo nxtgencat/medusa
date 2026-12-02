@@ -3,7 +3,7 @@
 import { isAdyen, isCashfree, isManual, isStripeLike } from "@lib/constants"
 import { placeOrder } from "@lib/data/cart"
 import { HttpTypes } from "@medusajs/types"
-import { Button } from "@modules/common/components/ui"
+import { Button } from "@modules/design/button"
 import { useElements, useStripe } from "@stripe/react-stripe-js"
 import { useParams } from "next/navigation"
 import React, { useState } from "react"
@@ -163,13 +163,12 @@ const StripePaymentButton = ({
   return (
     <>
       <Button
-        disabled={disabled || notReady}
+        disabled={disabled || notReady || submitting}
         onClick={handlePayment}
-        size="large"
-        isLoading={submitting}
+        size="lg"
         data-testid={dataTestId}
       >
-        Place order
+        {submitting ? "Placing order…" : "Place order"}
       </Button>
       <ErrorMessage
         error={errorMessage}
@@ -208,13 +207,12 @@ const CodPaymentButton = ({ notReady }: { notReady: boolean }) => {
   return (
     <>
       <Button
-        disabled={notReady}
-        isLoading={submitting}
+        disabled={notReady || submitting}
         onClick={handlePayment}
-        size="large"
+        size="lg"
         data-testid="submit-order-button"
       >
-        Place order
+        {submitting ? "Placing order…" : "Place order"}
       </Button>
       <ErrorMessage
         error={errorMessage}

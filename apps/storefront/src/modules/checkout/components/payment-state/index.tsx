@@ -1,15 +1,17 @@
 "use client"
 
-import { Button, Text } from "@modules/common/components/ui"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
-import { retrievePaymentState, syncCashfreePayment, StorePayment } from "@lib/data/cashfree"
+
+import { retrievePaymentState, syncCashfreePayment, type StorePayment } from "@lib/data/cashfree"
+import { cn } from "@lib/design/cn"
+
+import { Button } from "@modules/design/button"
 
 type PaymentStateProps = {
   cartId: string
   countryCode: string
   initial?: StorePayment
-  /** Called after a state change so the checkout can refresh its cart. */
   onPaid?: (orderId?: string) => void
 }
 
@@ -21,12 +23,7 @@ const MAX_POLLS = 6
  * A pending payment is never offered a second pay button, and polling stops
  * after a bounded number of checks; the webhook and email own the rest.
  */
-export default function PaymentState({
-  cartId,
-  countryCode,
-  initial,
-  onPaid,
-}: PaymentStateProps) {
+export function PaymentState({ cartId, countryCode, initial, onPaid }: PaymentStateProps) {
   const [payment, setPayment] = useState<StorePayment | null>(initial ?? null)
   const [pollCount, setPollCount] = useState(0)
   const [checking, setChecking] = useState(false)
@@ -45,11 +42,8 @@ export default function PaymentState({
     }
   }, [payment, countryCode, onPaid, router])
 
-  // Bounded re-checks while a payment is settling. Stops on its own.
   useEffect(() => {
-    if (payment?.state !== "pending" || pollCount >= MAX_POLLS) {
-      return
-    }
+    if (payment?.state !== "pending" || pollCount >= MAX_POLLS) return
 
     const timer = setTimeout(async () => {
       const next = await retrievePaymentState(cartId)
@@ -71,21 +65,17 @@ export default function PaymentState({
     }
   }
 
-  if (!payment || payment.state === "none") {
-    return null
-  }
+  if (!payment || payment.state === "none") return null
 
   if (payment.state === "paid") {
     return (
       <StatePanel tone="success" title="Payment received">
-        <Text className="txt-medium text-ui-fg-subtle">
-          Your order is confirmed.
-        </Text>
-        {orderHref && (
-          <Button size="large" onClick={() => router.push(orderHref)}>
+        <p className="text-[13px] text-clay-600">Your order is confirmed.</p>
+        {orderHref ? (
+          <Button size="lg" onClick={() => router.push(orderHref)}>
             View order
           </Button>
-        )}
+        ) : null}
       </StatePanel>
     )
   }
@@ -93,17 +83,16 @@ export default function PaymentState({
   if (payment.state === "pending") {
     return (
       <StatePanel tone="info" title="Payment is processing">
-        <Text className="txt-medium text-ui-fg-subtle">
+        <p className="text-[13px] text-clay-600">
           {payment.message ??
             "Your payment is being confirmed. Do not pay again. We will email you the result."}
-        </Text>
+        </p>
         <Button
-          variant="secondary"
+          variant="light-outline"
           onClick={handleCheck}
-          isLoading={checking}
           data-testid="check-payment-status-button"
         >
-          Check status
+          {checking ? "Checking…" : "Check status"}
         </Button>
       </StatePanel>
     )
@@ -112,10 +101,10 @@ export default function PaymentState({
   if (payment.state === "failed") {
     return (
       <StatePanel tone="error" title="Payment did not go through">
-        <Text className="txt-medium text-ui-fg-subtle">
+        <p className="text-[13px] text-clay-600">
           {payment.message ??
             "The payment did not go through. Your cart is saved, so you can try again."}
-        </Text>
+        </p>
       </StatePanel>
     )
   }
@@ -123,46 +112,48 @@ export default function PaymentState({
   if (payment.state === "dropped") {
     return (
       <StatePanel tone="warning" title="Payment was not completed">
-        <Text className="txt-medium text-ui-fg-subtle">
+        <p className="text-[13px] text-clay-600">
           Your cart is saved. Resume the payment when you are ready.
-        </Text>
+        </p>
       </StatePanel>
     )
   }
 
   return (
     <StatePanel tone="warning" title="Payment session expired">
-      <Text className="txt-medium text-ui-fg-subtle">
+      <p className="text-[13px] text-clay-600">
         Start the payment again to place your order.
-      </Text>
+      </p>
     </StatePanel>
   )
 }
+
+const tones = {
+  success: "border-tulsi-700/30 bg-tulsi-700/[0.08]",
+  info: "border-hairline-light bg-sandal-50",
+  warning: "border-gold-500/40 bg-gold-500/10",
+  error: "border-kumkum-500/30 bg-kumkum-500/5",
+} as const
 
 function StatePanel({
   tone,
   title,
   children,
 }: {
-  tone: "success" | "info" | "warning" | "error"
+  tone: keyof typeof tones
   title: string
   children: React.ReactNode
 }) {
-  const toneClasses: Record<typeof tone, string> = {
-    success: "border-ui-tag-green-border bg-ui-tag-green-bg",
-    info: "border-ui-border-base bg-ui-bg-subtle",
-    warning: "border-ui-tag-orange-border bg-ui-tag-orange-bg",
-    error: "border-ui-tag-red-border bg-ui-tag-red-bg",
-  }
-
   return (
     <div
-      className={`flex flex-col gap-y-3 border rounded-rounded p-6 mb-6 ${toneClasses[tone]}`}
+      className={cn("mb-6 flex flex-col gap-3 rounded-inner border p-5", tones[tone])}
       role="status"
       data-testid="payment-state"
     >
-      <Text className="txt-medium-plus text-ui-fg-base">{title}</Text>
+      <p className="text-[13px] font-semibold text-clay-800">{title}</p>
       {children}
     </div>
   )
 }
+
+export default PaymentState

@@ -5,12 +5,17 @@ import type { MetadataRoute } from "next"
 
 const STATIC_PATHS = [
   "",
-  "/store",
+  "/shop",
+  "/collections",
+  "/craft",
+  "/faq",
   "/shipping",
   "/returns",
+  "/care",
   "/terms",
   "/privacy",
   "/contact",
+  "/help",
 ]
 const PAGE_SIZE = 200
 
@@ -32,18 +37,13 @@ type Entry = { handle?: string | null; updated_at?: string | Date | null }
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const query = { fields: "handle,updated_at", limit: PAGE_SIZE }
 
-  const [origin, regions, products, categories, collections] = await Promise.all([
+  const [origin, regions, products, collections] = await Promise.all([
     getSiteOrigin(),
     listRegions(),
     listAll<Entry>((offset) =>
       sdk.store.product
         .list({ ...query, offset })
         .then((res) => ({ items: res.products, count: res.count }))
-    ),
-    listAll<Entry>((offset) =>
-      sdk.store.category
-        .list({ ...query, offset })
-        .then((res) => ({ items: res.product_categories, count: res.count }))
     ),
     listAll<Entry>((offset) =>
       sdk.store.collection
@@ -65,7 +65,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     return [
       ...STATIC_PATHS.map((path) => ({ url: `${base}${path}` })),
       ...toEntries(base, "products", products),
-      ...toEntries(base, "categories", categories),
       ...toEntries(base, "collections", collections),
     ]
   })

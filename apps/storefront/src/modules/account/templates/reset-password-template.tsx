@@ -1,21 +1,19 @@
 "use client"
 
-import { requestPasswordReset, resetPassword } from "@lib/data/customer"
-import ErrorMessage from "@modules/checkout/components/error-message"
-import { SubmitButton } from "@modules/checkout/components/submit-button"
-import Input from "@modules/common/components/input"
-import Link from "next/link"
 import { useActionState } from "react"
 
+import { requestPasswordReset, resetPassword } from "@lib/data/customer"
+
+import { Button } from "@modules/design/button"
+import { Field, Input } from "@modules/design/field"
+import { LocalizedLink } from "@modules/design/localized-link"
+
 /**
- * Password recovery, in one route with two states.
- *
- * Without `?token` it asks for an email address and sends a link. With a token
- * it asks for the new password. Keeping them together means the emailed link
- * is the only URL a customer ever needs, and there is no second page to get
- * out of sync.
+ * Password recovery, in two states decided by whether the URL carries a token.
+ * Both forms post to the starter's data actions, so token rules and the neutral
+ * "we sent a link" answer are unchanged.
  */
-export default function ResetPasswordPage({
+export default function ResetPasswordTemplate({
   token,
   countryCode,
 }: {
@@ -23,135 +21,142 @@ export default function ResetPasswordPage({
   countryCode: string
 }) {
   return (
-    <div className="flex flex-col items-center justify-center px-8 py-16">
-      <div className="max-w-sm w-full flex flex-col items-center">
+    <div className="container-page max-w-xl py-12 md:py-16">
+      <p className="text-[12px] font-medium text-kumkum-500">Your account</p>
+      <h1 className="mt-2 font-display text-[clamp(28px,3.6vw,40px)] leading-tight text-clay-800">
+        {token ? "Set a new password." : "Reset your password."}
+      </h1>
+      <p className="mt-3 text-[14px] leading-relaxed text-clay-600">
+        {token
+          ? "Choose a password of at least eight characters."
+          : "Enter the email on your account and we will send a link."}
+      </p>
+
+      <div className="mt-6 rounded-[14px] border border-hairline-light bg-white p-5">
         {token ? (
-          <SetNewPassword token={token} countryCode={countryCode} />
+          <CompleteReset token={token} countryCode={countryCode} />
         ) : (
-          <RequestLink />
+          <RequestReset countryCode={countryCode} />
         )}
       </div>
     </div>
   )
 }
 
-function RequestLink() {
-  const [result, formAction] = useActionState(requestPasswordReset, null)
+function RequestReset({ countryCode }: { countryCode: string }) {
+  const [result, formAction, pending] = useActionState(requestPasswordReset, null)
 
   if (result?.state === "sent") {
     return (
-      <div className="w-full text-center" data-testid="reset-link-sent">
-        <h1 className="text-large-semi uppercase mb-6">Check your email</h1>
-        <p className="text-base-regular text-ui-fg-base mb-4">
-          If an account exists for <strong>{result.email}</strong>, we have sent
-          it a link to reset the password.
+      <div data-testid="reset-link-sent">
+        <p className="text-[13px] leading-relaxed text-clay-800">
+          If an account exists for <strong>{result.email}</strong>, a reset link is on its way.
+          It expires shortly, so use it soon.
         </p>
-        <p className="text-small-regular text-ui-fg-muted mb-8">
-          The link expires in 15 minutes and can be used once.
-        </p>
-        <Link href="/account" className="underline text-small-regular">
+        <LocalizedLink
+          href="/account"
+          countryCode={countryCode}
+          className="mt-4 inline-block text-[12px] text-clay-600 underline underline-offset-4"
+        >
           Back to sign in
-        </Link>
+        </LocalizedLink>
       </div>
     )
   }
 
   return (
-    <div className="w-full" data-testid="reset-request-page">
-      <h1 className="text-large-semi uppercase mb-6 text-center">
-        Forgot your password?
-      </h1>
-      <p className="text-center text-base-regular text-ui-fg-base mb-8">
-        Enter the email you use for this store and we will send you a link to
-        choose a new password.
-      </p>
-      <form className="w-full" action={formAction}>
-        <Input
-          label="Email"
-          name="email"
-          type="email"
-          title="Enter a valid email address."
-          autoComplete="email"
-          required
-          data-testid="reset-email-input"
-        />
-        <SubmitButton className="w-full mt-6" data-testid="reset-send-button">
-          Send reset link
-        </SubmitButton>
-      </form>
-      <div className="text-center mt-6">
-        <Link href="/account" className="underline text-small-regular">
-          Back to sign in
-        </Link>
-      </div>
-    </div>
+    <form action={formAction} className="flex flex-col gap-4" data-testid="reset-request-page">
+      <Field label="Email">
+        {({ id }) => (
+          <Input
+            id={id}
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            data-testid="reset-email-input"
+          />
+        )}
+      </Field>
+      <Button variant="light" type="submit" disabled={pending} data-testid="reset-send-button">
+        {pending ? "Sending…" : "Send reset link"}
+      </Button>
+      <LocalizedLink
+        href="/account"
+        countryCode={countryCode}
+        className="text-[12px] text-clay-600 underline underline-offset-4"
+      >
+        Back to sign in
+      </LocalizedLink>
+    </form>
   )
 }
 
-function SetNewPassword({
-  token,
-  countryCode,
-}: {
-  token: string
-  countryCode: string
-}) {
-  const [result, formAction] = useActionState(resetPassword, null)
+function CompleteReset({ token, countryCode }: { token: string; countryCode: string }) {
+  const [result, formAction, pending] = useActionState(resetPassword, null)
 
   if (result?.success) {
     return (
-      <div className="w-full text-center" data-testid="reset-success">
-        <h1 className="text-large-semi uppercase mb-6">Password updated</h1>
-        <p className="text-base-regular text-ui-fg-base mb-8">
-          Your password has been changed. You can sign in with it now.
+      <div data-testid="reset-success">
+        <p className="text-[13px] leading-relaxed text-clay-800">
+          Password updated. You can sign in with it now.
         </p>
-        <Link
-          href={`/${countryCode}/account`}
-          className="underline text-small-regular"
+        <LocalizedLink
+          href="/account"
+          countryCode={countryCode}
+          className="mt-4 inline-block text-[12px] font-medium text-kumkum-500 underline underline-offset-4"
         >
           Sign in
-        </Link>
+        </LocalizedLink>
       </div>
     )
   }
 
   return (
-    <div className="w-full" data-testid="reset-form-page">
-      <h1 className="text-large-semi uppercase mb-6 text-center">
-        Choose a new password
-      </h1>
-      <form className="w-full" action={formAction}>
-        <input type="hidden" name="token" value={token} />
-        <div className="flex flex-col w-full gap-y-2">
+    <form action={formAction} className="flex flex-col gap-4" data-testid="reset-form-page">
+      <input type="hidden" name="token" value={token} />
+      <Field label="New password" hint="At least eight characters.">
+        {({ id, describedBy }) => (
           <Input
-            label="New password"
+            id={id}
             name="password"
             type="password"
             autoComplete="new-password"
+            minLength={8}
             required
+            aria-describedby={describedBy}
             data-testid="reset-password-input"
           />
+        )}
+      </Field>
+      <Field label="Confirm password">
+        {({ id }) => (
           <Input
-            label="Confirm password"
+            id={id}
             name="confirm_password"
             type="password"
             autoComplete="new-password"
+            minLength={8}
             required
             data-testid="reset-confirm-password-input"
           />
-        </div>
-        <ErrorMessage
-          error={result?.success === false ? result.error : null}
-          data-testid="reset-error-message"
-        />
-        <SubmitButton className="w-full mt-6" data-testid="reset-submit-button">
-          Set new password
-        </SubmitButton>
-      </form>
-      <div className="text-center mt-6">
-        <Link href="/reset-password" className="underline text-small-regular">
-          Request a new link
-        </Link>
-      </div>
-    </div>
+        )}
+      </Field>
+      {result && !result.success ? (
+        <p role="alert" className="text-[12px] text-kumkum-500" data-testid="reset-error-message">
+          {result.error ?? "Could not set the password. Request a new link."}
+        </p>
+      ) : null}
+      <Button variant="light" type="submit" disabled={pending} data-testid="reset-submit-button">
+        {pending ? "Saving…" : "Set password"}
+      </Button>
+      <LocalizedLink
+        href="/reset-password"
+        countryCode={countryCode}
+        className="text-[12px] text-clay-600 underline underline-offset-4"
+      >
+        The link expired? Request a new one
+      </LocalizedLink>
+    </form>
   )
 }

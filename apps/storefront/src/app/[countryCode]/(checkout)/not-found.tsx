@@ -1,19 +1,19 @@
-import InteractiveLink from "@modules/common/components/interactive-link"
-import { Metadata } from "next"
+import { NoticePanel } from "@modules/design/states"
 
-export const metadata: Metadata = {
-  title: "404",
-  description: "Something went wrong",
-}
+export default async function CheckoutNotFound(props: {
+  params?: Promise<{ countryCode: string }>
+}) {
+  const countryCode = (await props.params?.catch(() => undefined))?.countryCode ?? "in"
 
-export default async function NotFound() {
   return (
-    <div className="flex flex-col gap-4 items-center justify-center min-h-[calc(100vh-64px)]">
-      <h1 className="text-2xl-semi text-ui-fg-base">Page not found</h1>
-      <p className="text-small-regular text-ui-fg-base">
-        The page you tried to access does not exist.
-      </p>
-      <InteractiveLink href="/">Go to frontpage</InteractiveLink>
+    <div className="bg-white">
+      <NoticePanel
+        eyebrow="Checkout"
+        title="There is no cart to check out."
+        body="Start with a piece from the catalogue, then come back. Your cart is saved on this device."
+        action={{ label: "Browse the catalogue", href: `/${countryCode}/shop` }}
+        secondary={{ label: "Go to the home page", href: `/${countryCode}` }}
+      />
     </div>
   )
 }

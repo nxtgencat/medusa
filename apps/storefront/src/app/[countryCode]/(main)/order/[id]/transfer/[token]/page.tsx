@@ -1,38 +1,36 @@
-import { Heading, Text } from "@modules/common/components/ui"
-import TransferActions from "@modules/order/components/transfer-actions"
-import TransferImage from "@modules/order/components/transfer-image"
+import { NoticePanel } from "@modules/design/states"
 
+import { TransferActions } from "@modules/order/components/transfer-actions"
+
+/**
+ * Order transfer: accepting moves ownership of the order to another customer.
+ * The copy states the consequence plainly before either button is pressed.
+ */
 export default async function TransferPage({
   params,
 }: {
-  params: Promise<{ id: string; token: string }>
+  params: Promise<{ countryCode: string; id: string; token: string }>
 }) {
-  const { id, token } = await params
+  const { countryCode, id, token } = await params
 
   return (
-    <div className="flex flex-col gap-y-4 items-start w-2/5 mx-auto mt-10 mb-20">
-      <TransferImage />
-      <div className="flex flex-col gap-y-6">
-        <Heading level="h1" className="text-xl text-zinc-900">
-          Transfer request for order {id}
-        </Heading>
-        <Text className="text-zinc-600">
-          You&#39;ve received a request to transfer ownership of your order ({id}).
-          If you agree to this request, you can approve the transfer by clicking
-          the button below.
-        </Text>
-        <div className="w-full h-px bg-zinc-200" />
-        <Text className="text-zinc-600">
-          If you accept, the new owner will take over all responsibilities and
-          permissions associated with this order.
-        </Text>
-        <Text className="text-zinc-600">
-          If you do not recognize this request or wish to retain ownership, no
-          further action is required.
-        </Text>
-        <div className="w-full h-px bg-zinc-200" />
+    <div className="container-page max-w-2xl py-12 md:py-16">
+      <NoticePanel
+        eyebrow={`Order ${id}`}
+        title="A transfer request"
+        body="Someone has asked to take ownership of this order. If you accept, the new owner takes over everything associated with it. If you do not recognise the request, decline it and nothing changes."
+      />
+      <div className="mx-auto mt-6 max-w-md">
         <TransferActions id={id} token={token} />
       </div>
+      <p className="mt-6 text-center text-[12px] text-clay-600">
+        Question about this request? Write to{" "}
+        <a href={`mailto:care@srishtiartlier.com`} className="underline underline-offset-2">
+          care@srishtiartlier.com
+        </a>
+        .
+      </p>
+      <p className="mt-1 text-center text-[12px] text-clay-600">Country: {countryCode}</p>
     </div>
   )
 }

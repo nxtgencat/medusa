@@ -12,7 +12,7 @@ import type {
 import { isAdyen } from "@lib/constants"
 import { AdyenPaymentResult, submitAdyenPayment } from "@lib/data/adyen"
 import { HttpTypes } from "@medusajs/types"
-import { Button } from "@modules/common/components/ui"
+import { Button } from "@modules/design/button"
 import { useParams } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import ErrorMessage from "../error-message"
@@ -143,7 +143,7 @@ const AdyenPaymentButton = ({
 
   if (notReady) {
     return (
-      <Button disabled size="large" data-testid={dataTestId}>
+      <Button disabled size="lg" data-testid={dataTestId}>
         Place order
       </Button>
     )
