@@ -10,6 +10,7 @@ import type { CardProduct } from "@lib/catalog/card"
 import { addToCart } from "@lib/data/cart"
 
 import { LocalizedLink } from "@modules/design/localized-link"
+import { notifyCartUpdated } from "@modules/layout/hooks/use-cart-count"
 import { cn } from "@lib/design/cn"
 
 /**
@@ -35,6 +36,7 @@ export function ProductCard({
           quantity: 1,
           countryCode,
         })
+        notifyCartUpdated()
         toast("Added to cart", { description: product.title })
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Could not add to cart")

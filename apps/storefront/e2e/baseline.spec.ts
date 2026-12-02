@@ -97,6 +97,17 @@ test.describe("cart", () => {
     expect(await cartBadgeCount(page)).toBeGreaterThan(0)
   })
 
+  test("the badge updates without leaving the product page", async ({ page }) => {
+    await goto(page, "/products/nataraja")
+    const before = await cartBadgeCount(page)
+    const add = page.getByTestId("add-product-button")
+    await expect(add).toBeEnabled()
+    await add.click()
+    await expect
+      .poll(async () => cartBadgeCount(page), { timeout: 20_000 })
+      .toBeGreaterThan(before)
+  })
+
   test("an unknown promo code reports an error and leaves the cart intact", async ({ page }) => {
     await openFirstProduct(page)
     await addCurrentProductToCart(page)

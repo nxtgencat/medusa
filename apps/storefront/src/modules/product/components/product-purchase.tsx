@@ -1,7 +1,6 @@
 "use client"
 
 import { ChevronRight, Heart, PackageCheck, ShoppingBag } from "lucide-react"
-import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 
@@ -14,6 +13,7 @@ import { Accordion, AccordionItem } from "@modules/design/accordion"
 import { Badge } from "@modules/design/badge"
 import { Button } from "@modules/design/button"
 import { LocalizedLink } from "@modules/design/localized-link"
+import { notifyCartUpdated } from "@modules/layout/hooks/use-cart-count"
 import { QuantityStepper } from "@modules/design/quantity-stepper"
 
 /**
@@ -29,15 +29,14 @@ export function ProductPurchase({
 }) {
   const [quantity, setQuantity] = useState(1)
   const [pending, startTransition] = useTransition()
-  const router = useRouter()
 
   const add = () => {
     if (!product.variantId || !product.inStock) return
     startTransition(async () => {
       try {
         await addToCart({ variantId: product.variantId!, quantity, countryCode })
+        notifyCartUpdated()
         toast("Added to cart", { description: product.title })
-        router.refresh()
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Could not add to cart")
       }

@@ -20,7 +20,7 @@ export default async function Nav({ countryCode }: { countryCode: string }) {
       <AnnouncementBar countryCode={countryCode} />
       <Header
         countryCode={countryCode}
-        cartCount={count}
+        initialCartCount={count}
         megaPanel={<MegaPanel countryCode={countryCode} />}
       />
       <CartDrawer countryCode={countryCode} cart={cart} />

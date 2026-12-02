@@ -10,6 +10,7 @@ import { freeDeliveryProgress } from "@lib/catalog/cart-progress"
 
 import { Button } from "@modules/design/button"
 import { Input } from "@modules/design/field"
+import { notifyCartUpdated } from "@modules/layout/hooks/use-cart-count"
 import { LocalizedLink } from "@modules/design/localized-link"
 import { QuantityStepper } from "@modules/design/quantity-stepper"
 import { EmptyState } from "@modules/design/states"
@@ -40,6 +41,7 @@ export function CartBody({ countryCode, cart }: { countryCode: string; cart: Car
     startTransition(async () => {
       try {
         await changeLineQuantity(lineId, quantity)
+        notifyCartUpdated()
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Could not update the line")
       }
@@ -50,6 +52,7 @@ export function CartBody({ countryCode, cart }: { countryCode: string; cart: Car
     startTransition(async () => {
       try {
         await removeLine(lineId)
+        notifyCartUpdated()
         toast("Removed from cart", { description: title })
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Could not remove the line")

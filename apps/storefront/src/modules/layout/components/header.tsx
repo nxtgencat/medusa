@@ -7,6 +7,7 @@ import { useEffect, useState } from "react"
 import { cn } from "@lib/design/cn"
 
 import { LocalizedLink, LocalizedNavLink } from "@modules/design/localized-link"
+import { useCartCount } from "../hooks/use-cart-count"
 
 const primaryNav = [
   { label: "Shop", href: "/shop" },
@@ -20,14 +21,17 @@ const primaryNav = [
  */
 export function Header({
   countryCode,
-  cartCount,
+  initialCartCount,
   megaPanel,
 }: {
   countryCode: string
-  cartCount: number
+  initialCartCount: number
   megaPanel?: React.ReactNode
 }) {
   const pathname = usePathname()
+  // The server renders the initial count; the hook keeps it current after a
+  // cart mutation without waiting for a full navigation.
+  const { count: cartCount } = useCartCount(initialCartCount)
   const [megaOpen, setMegaOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
 

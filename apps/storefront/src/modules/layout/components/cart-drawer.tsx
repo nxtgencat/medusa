@@ -6,6 +6,7 @@ import { useEffect, useState, useTransition } from "react"
 import { brand, formatMoney } from "@lib/brand"
 import type { DrawerCart } from "@lib/data/drawer-cart"
 
+import { notifyCartUpdated } from "@modules/layout/hooks/use-cart-count"
 import { LocalizedLink } from "@modules/design/localized-link"
 import { QuantityStepper } from "@modules/design/quantity-stepper"
 import { Sheet } from "@modules/design/sheet"
@@ -43,12 +44,14 @@ export function CartDrawer({
   const change = (lineId: string, quantity: number) => {
     startTransition(async () => {
       await setDrawerLineQuantity(lineId, quantity)
+      notifyCartUpdated()
     })
   }
 
   const remove = (lineId: string) => {
     startTransition(async () => {
       await removeDrawerLine(lineId)
+      notifyCartUpdated()
     })
   }
 
