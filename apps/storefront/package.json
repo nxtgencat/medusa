@@ -12,7 +12,8 @@
     "build": "next build",
     "start": "next start -p 8000",
     "lint": "eslint .",
-    "analyze": "ANALYZE=true next build"
+    "analyze": "ANALYZE=true next build",
+    "seed:catalogue": "tsx scripts/seed-srishti.ts"
   },
   "dependencies": {
     "@adyen/adyen-web": "^6.46.0",
@@ -65,6 +66,7 @@
     "postcss": "^8.4.8",
     "prettier": "^2.8.8",
     "tailwindcss": "^3.0.23",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   }
 }
