@@ -61,3 +61,8 @@ Thumbs.db
 # Generated invoice PDFs. Local file-module output; never commit customer documents.
 # In production FILE_UPLOAD_DIR must point at a persistent volume instead.
 apps/backend/static/
+
+# Playwright
+apps/storefront/test-results/
+apps/storefront/playwright-report/
+apps/storefront/e2e/.auth/
