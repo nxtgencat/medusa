@@ -6,6 +6,18 @@ import { applyPromotions, deleteLineItem, updateLineItem } from "@lib/data/cart"
 
 const revalidateCartSurfaces = () => revalidatePath("/", "layout")
 
+/** Medusa wraps promotion errors in SDK text; the customer needs the reason. */
+function couponMessage(error: unknown, code: string) {
+  const raw = error instanceof Error ? error.message : ""
+  if (/invalid/i.test(raw)) {
+    return `"${code}" is not a valid coupon code.`
+  }
+  if (/expired/i.test(raw)) {
+    return `"${code}" has expired.`
+  }
+  return "That code could not be applied. Check it and try again."
+}
+
 /**
  * Cart mutations. Thin wrappers over the starter's data functions so the UI
  * never calls data modules directly, and so one place decides what to revalidate.
@@ -35,13 +47,7 @@ export async function applyCoupon(code: string): Promise<{ ok: boolean; message:
     revalidateCartSurfaces()
     return { ok: true, message: "Coupon applied." }
   } catch (error) {
-    return {
-      ok: false,
-      message:
-        error instanceof Error
-          ? error.message
-          : "That code could not be applied. Check it and try again.",
-    }
+    return { ok: false, message: couponMessage(error, trimmed) }
   }
 }
 

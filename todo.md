@@ -1,140 +1,95 @@
-﻿# Plan: migrate the Srishti Artlier UI into the Medusa storefront
+﻿# Migrating the Srishti Artlier UI into the Medusa storefront
 
-Branch: `feat/ui-migration` (from `main` @ `a0434d8`).
+Branch: `feat/ui-migration` from `main`. The backend is untouched.
 
-## Outcomes
+Status: **complete**. 82 end-to-end tests pass, types and lint are clean, the
+build is green, and every page was compared side by side with the source UI at
+390, 768 and 1440 px.
 
-1. Every Srishti page, section, component, style, font, icon, image and
-   interaction exists in `apps/storefront`, visually equal at 390 / 768 / 1440.
-2. All shop data comes from Medusa. No fixtures, no `localStorage` cart, no
-   mock products.
-3. Every Medusa capability listed in `.agents/architecture.md` still works.
-4. Old starter UI deleted; the tree ends smaller than it started.
-5. The backend is untouched.
-
-## Decisions taken (with the owner)
+## Decisions taken with the owner
 
 | # | Decision | Why |
 | --- | --- | --- |
-| D1 | The 12 sculpture products and their 4 collections are created by a **storefront-local data script** (`apps/storefront/scripts/seed-srishti.ts`) that talks to the Admin API. Backend source untouched. | The backend has only apparel demo data; the UI needs a real catalogue. A script outside the backend satisfies both. |
-| D2 | Checkout keeps the starter's provider-agnostic payment wiring (Cashfree/Adyen/Stripe/manual) and is restyled into Srishti's step design. | Least risk to a working payment path; no hard-coded provider. |
-| D3 | Account features Medusa cannot back (wishlist/mandir list, reminders, saved payment methods) are **omitted** and recorded in `gaps.md`; their routes are not rendered. | "Never leave a dead control." |
-| D4 | Contact note form: the backend has SMTP but no store-facing contact endpoint and the backend cannot change, so the form is replaced by real WhatsApp + mailto channels and a gap entry. | Honest, works today. |
-| D5 | Package manager stays **pnpm**. The brief prefers Bun, but converting a pnpm workspace monorepo lockfile is a repo-wide change with no benefit to this task and would risk the backend install; documented as a deviation. Bun is not used. | The repo declares `packageManager: pnpm@10.11.1`; AGENTS.md requires using it. |
-| D6 | Tailwind stays on **v3.4** for this migration. The source is Tailwind v4 but uses no v4-only syntax that cannot be expressed as v3 theme tokens; upgrading the storefront's whole Tailwind pipeline is a separate risk surface. Tokens are ported to `tailwind.config.js` + CSS variables. | Evidence: source utilities are standard; v4 features used are `@theme` and `@utility`, both replaceable. |
-| D7 | `@medusajs/ui-preset` is **removed** once nothing in the migrated UI uses `ui-*` classes, per the brief. `@medusajs/icons` stays only where an icon is genuinely Medusa-specific (payment brand marks), replaced by `lucide-react` everywhere else. | 0 imports of `@medusajs/ui`. |
+| D1 | The 12 sculpture products and 4 collections are created by a storefront-local script (`apps/storefront/scripts/seed-srishti.ts`) through the Admin API. Backend source untouched. | The backend seeds apparel only; the UI needs its real catalogue. |
+| D2 | Checkout keeps the provider-agnostic payment wiring (Cashfree/Adyen/Stripe/manual), restyled into Srishti's steps. | Least risk to a working payment path; no hard-coded provider. |
+| D3 | Account features Medusa cannot back (wishlist, reminders, saved payment methods) are omitted and recorded in `gaps.md`. | No dead controls. |
+| D4 | The contact note form is replaced by real WhatsApp and email channels. | No store-facing message endpoint exists and the backend cannot change. |
+| D5 | Package manager stays **pnpm**, as the repo declares. | Converting a pnpm workspace to Bun would risk the backend install for no benefit. Recorded as a deviation from the brief's Bun preference. |
+| D6 | Tailwind stays on **v3.4**; the source's v4 tokens were expressed as v3 theme tokens and CSS variables. | The source uses no v4-only syntax that needs lying about; upgrading the whole pipeline is separate risk. |
+| D7 | `@medusajs/ui-preset` removed, `@medusajs/icons` kept only for payment brand marks. | Nothing imports a Medusa UI component. |
 
-## Phase plan
+## Phase log
 
-### Phase 0 — research and baseline (this commit)
-- `.agents/architecture.md`, `.agents/source-inventory.md` written.
-- Local stack: Postgres container `dtc-postgres`, backend :9000 seeded, storefront :8000 running.
-- Playwright baseline: `apps/storefront/e2e/baseline.spec.ts` covering browse,
-  product detail with variant select, add/update/remove cart line, promo,
-  region switch, register, login, logout, checkout (address → delivery →
-  payment → place), confirmation, account profile/addresses/orders/detail, 404.
-- `todo.md` created.
-- Note the pre-existing drift: `node_modules` did not match `pnpm-lock.yaml`
-  (extra packages, Tailwind 4 hoisted into the storefront). `pnpm install` was
-  run; the only lockfile change is dropping a redundant override that was not
-  in `package.json`. This is required to make the baseline reproducible.
+### Phase 0 — research and baseline (commits `6b5afbb`, `83e976f`)
+- `.agents/architecture.md` and `.agents/source-inventory.md` written from the
+  actual trees.
+- Local stack: Postgres container, backend seeded, storefront running.
+- 22 Playwright tests captured the untouched starter's behaviour and passed
+  before any UI change.
+- Found and fixed pre-existing dependency drift: the install did not match
+  `pnpm-lock.yaml`, and Tailwind 4 had been hoisted into a storefront that
+  declares Tailwind 3, so `next dev` could not start.
 
-### Phase 1 — foundation
-- Theme tokens for Srishti in `tailwind.config.js` + `src/styles/tokens.css`.
-- `next/font` for Marcellus, Tiro Devanagari Hindi, Hanken Grotesk.
-- Install `lucide-react`, `radix-ui`, `vaul`, `sonner`, `class-variance-authority`,
-  `tailwind-merge`, `zod`, `gsap`, `@gsap/react` in the storefront.
-- Layout shell: announcement, header (nav, mega, search trigger, cart, mobile),
-  footer, cart drawer, search modal, toasts.
-- Verify baseline still passes.
+### Phase 1 — foundation (`477550f`, `ffdc923`)
+- Tokens for the whole source palette, radii, shadows, easing and the crimson
+  velvet effect, in one stylesheet plus `tailwind.config.js`.
+- The three faces self-hosted through `next/font/local` from the source's own
+  woff2 files.
+- Primitives ported one for one: Button, Field, Badge/Chip, Sheet, Accordion,
+  Select, Dialog, QuantityStepper, Skeletons, states, Toaster, Reveal,
+  LocalizedLink.
+- Shell wired to Medusa: nav collections, cart badge and drawer, search, footer.
+- Catalogue seed script; the backend's apparel demo products are set to draft,
+  not deleted.
 
 ### Phase 2 — mapping
-- `.agents/migration-map.md` with one row per source view and a
-  `## Flow reconciliation` table.
+- `.agents/migration-map.md`: one row per source view with its target, the
+  Medusa data it reads, the client state it needs, and status; plus the
+  `## Flow reconciliation` tables for checkout, auth, cart mutations, addresses
+  and order status.
 
-### Phase 3 — page by page
-home → shop/collections/search → product → cart → checkout → account →
-confirmation → static/policy → 404/error.
-Per page: build, wire to Medusa, verify states, run baseline + new checks,
-commit, delete the old equivalent.
+### Phase 3 — pages (`b280832`, `7089d01`, `a711c2b`, `91f59f0`)
+Home → shop/collections/search → product → cart → checkout → account →
+confirmation → content → 404, each connected to Medusa and verified before
+moving on. The starter UI was deleted with the pages that replaced it.
 
-### Phase 4 — brand
-Logo, favicon, manifest, theme colour, metadata, copy, business details,
-images, leftover sweep.
+### Phase 4 — brand (`8feabcc`, `62584fd`)
+Generated OG card from the brand constants, real site metadata, icons, manifest,
+theme colour, branded copy throughout, and a sweep that leaves no starter or
+placeholder string.
 
 ### Phase 5 — remove the old
-Delete unreferenced starter modules, unused tokens, unused deps; run a
-detector; final build/lint/tests; README; final report.
+Dead starter modules, pages and utilities deleted; unused packages removed with
+`pnpm remove`; knip run and its real findings fixed. The three files knip still
+reports are the Playwright setup project and the two comparison scripts.
 
-## Files to create (high level)
+## What changed, by the numbers
 
-```
-apps/storefront
-  scripts/seed-srishti.ts                  Admin-API catalogue seed
-  src/styles/tokens.css                    design tokens
-  src/lib/brand.ts                         brand + business constants
-  src/lib/design/*                         cn, money, reveal helpers
-  src/modules/design/*                     Button, Field, Badge, Sheet, Accordion...
-  src/modules/layout/...                   announcement, header, mega, mobile menu,
-                                            search modal, cart drawer, footer
-  src/modules/home/...                     hero, medallions, featured, craft, quote, dock
-  src/modules/catalog/...                  listing, filters, card, pagination
-  src/modules/product/...                  gallery, purchase, accordions, related
-  src/modules/cart/...                     page view, line row, summary, coupon
-  src/modules/checkout/...                 steps, address, delivery, payment, review
-  src/modules/account/...                  nav, overview, orders, order, addresses, profile
-  src/modules/content/...                  static pages, contact, craft
-  src/app/[countryCode]/(main)/shop/page.tsx
-  src/app/[countryCode]/(main)/craft/page.tsx
-  src/app/[countryCode]/(main)/faq/page.tsx
-  src/app/[countryCode]/(main)/care/page.tsx
-  src/app/[countryCode]/(main)/help/page.tsx
-  src/app/[countryCode]/(main)/collections/page.tsx
-  apps/storefront/e2e/*.spec.ts            migrated-page tests
-  gaps.md, README.md, todo.md
-```
+| Kind | Detail |
+| --- | --- |
+| Pages migrated | 20 routes (home, shop, collections index and detail, product, search, cart, checkout, 4 account pages, auth, reset, verify, confirmation, craft, contact, 7 policies, 404) |
+| Components deleted | the starter's common, skeletons, store, categories, products, policies, shipping, search, cart, checkout, account, order, home and layout modules |
+| Dependencies added | lucide-react, radix-ui, vaul, sonner, gsap, @gsap/react, class-variance-authority, tailwind-merge, zod, @playwright/test, tsx, knip |
+| Dependencies removed | @medusajs/ui-preset, tailwindcss-radix, @headlessui/react, @radix-ui/react-accordion, @radix-ui/react-slider, instantsearch.js, react-instantsearch, @medusajs/instantsearch-adapter, qs, pg, react-country-flag, and their type packages |
 
-## Files to delete
+## Bugs found and fixed during verification
 
-- `src/modules/home/components/hero`, `featured-products`
-- `src/modules/layout/components/medusa-cta`, `language-select`,
-  `country-select` (replaced by a Srishti-styled region switch),
-  `cart-mismatch-banner`, `free-shipping-price-nudge` (replaced)
-- `src/modules/store/**`, `src/modules/categories/**` (replaced by the new
-  listing)
-- `src/modules/products/**` (replaced by the new product module)
-- `src/modules/skeletons/**` (replaced by Srishti skeletons)
-- `src/modules/common/**` icons that are replaced by lucide,
-  `native-select`, `radio`, `checkbox`, `filter-radio-group`,
-  `ui/index.tsx` (replaced by the design system)
-- `src/modules/order/**` pieces replaced by the new confirmation design
-- `src/modules/policies/**` (replaced by static pages)
-- `src/modules/account/**` (rebuilt on the same data functions)
-- unused env template entries (Adyen/Stripe/Medusa Payments only if the
-  provider handling is removed — not removed, since provider-agnostic payment
-  stays)
-- `postcss.config.js` preset reference and `@medusajs/ui-preset` dependency
+| Bug | Cause | Fix |
+| --- | --- | --- |
+| Every price showed a hundredth of its value (₹30 for ₹3,000) | Medusa's `calculated_amount` is in major units; the source's arithmetic is in paise | One converter in `lib/catalog/product.ts` |
+| Cart totals were all zero | Medusa needs `+item_subtotal`, `+discount_total`, `+shipping_total`, `+tax_total`, `+total` requested explicitly | Added to the cart field set |
+| A cart line claimed "no longer available" | the cart's variant payload does not carry `inventory_quantity`; the check read a field that was not there | only treat a line as gone when the variant is absent |
+| The delivery step looped forever and never showed options | the quote server action called `revalidatePath` on its own page, which re-rendered and re-ran the quote effect | a quote is a read: it no longer revalidates |
+| The delivery step could also re-quote forever without a page loop | the effect depended on arrays that are new objects every render | keyed on option ids and cart lines |
+| `/opengraph-image` returned 404 | the country proxy rewrote it into `/{country}/...` | excluded the metadata image routes from the matcher |
+| The order confirmation showed raw starter markup | it still used the starter template | rebuilt on the template design with real order data |
+| The OG card rendered in a fallback font | `ImageResponse` rejects woff2 | uses the system serif stack and says so |
+| Every account sub-page had no page-specific heading | the shell's heading was the only h1 | each page keeps its own heading; the shell labels the section |
 
-## Order of work and commits
+## What still needs the owner
 
-1. `chore(deps): reconcile install with the lockfile`
-2. `docs: phase 0 architecture and source inventory, todo, baseline tests`
-3. `feat(theme): Srishti design tokens, fonts, primitives`
-4. `feat(layout): branded shell — announcement, header, footer, menus, drawers`
-5. `docs: migration map and flow reconciliation`
-6. `feat(catalog): shop, collections, search on Medusa data`
-7. `feat(product): product detail with variants and Medusa pricing`
-8. `feat(cart): cart page and drawer on the Medusa cart`
-9. `feat(checkout): four template steps over Medusa's workflow`
-10. `feat(account): login, profile, addresses, orders`
-11. `feat(order): confirmation`
-12. `feat(content): craft, contact, policies, 404`
-13. `feat(brand): metadata, manifest, copy, business details`
-14. `refactor: remove old starter UI and unused dependencies`
-15. `docs: README, gaps, final report`
-
-## Checks after every phase
-
-- `pnpm run build`, `pnpm run lint` in `apps/storefront`
-- `playwright-cli` walkthrough of the pages changed
-- baseline spec still green
+- Legal pages, contact details, GSTIN and address need review (`gaps.md`).
+- Promotions: none exist, so the coupon field can only error today.
+- Wishlist, reminders, saved payment methods and a contact endpoint need backend
+  work; each is scoped in `gaps.md`.
+- Logo and favicon originals: the source ships PNG only.
