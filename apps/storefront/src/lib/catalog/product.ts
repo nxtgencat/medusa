@@ -1,5 +1,3 @@
-import "server-only"
-
 import { HttpTypes } from "@medusajs/types"
 
 /**
@@ -54,11 +52,19 @@ export const collectionMeta = (collection: HttpTypes.StoreCollection) => {
   const read = (key: string) =>
     typeof metadata[key] === "string" ? (metadata[key] as string) : ""
 
+  const order = metadata.order
   return {
     line: read("line"),
     shortName: read("shortName"),
-    order: read("order") ? Number(read("order")) : 0,
+    order:
+      typeof order === "number"
+        ? order
+        : typeof order === "string" && order
+          ? Number(order)
+          : 0,
     description: read("description"),
+    cover: read("cover"),
+    thumbs: read("thumbs") ? read("thumbs").split(",") : [],
   }
 }
 

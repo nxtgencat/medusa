@@ -23,7 +23,15 @@ const PUBLIC_DIR = path.resolve(process.cwd(), "public")
 type CollectionSeed = {
   handle: string
   title: string
-  metadata: { line: string; shortName: string; order: number; description: string }
+  metadata: {
+    line: string
+    shortName: string
+    order: number
+    description: string
+  }
+  /** Cover and three thumbnail handles, from the source catalogue. */
+  cover: string
+  thumbs: [string, string, string]
 }
 
 type ProductSeed = {
@@ -52,6 +60,8 @@ const COLLECTIONS: CollectionSeed[] = [
   {
     handle: "lord-shiva",
     title: "Lord Shiva",
+    cover: "nataraja",
+    thumbs: ["aadi-yogi", "adhikara-nandi", "nataraja"],
     metadata: {
       line: "The destroyer, the dancer, the first yogi.",
       shortName: "Shiva",
@@ -63,6 +73,8 @@ const COLLECTIONS: CollectionSeed[] = [
   {
     handle: "devi-shakti",
     title: "Devi Shakti",
+    cover: "durga-ammavaru",
+    thumbs: ["dandanatha-varahi", "kanakadhara-lakshmi", "durga-ammavaru"],
     metadata: {
       line: "The mother, in her many forms.",
       shortName: "Devi",
@@ -74,6 +86,8 @@ const COLLECTIONS: CollectionSeed[] = [
   {
     handle: "vishnu-bhakti",
     title: "Vishnu & Bhakti",
+    cover: "kaliya-krishna",
+    thumbs: ["sri-hanuman", "hayagriva", "sri-venkateswara-swamy"],
     metadata: {
       line: "Preservation, devotion and play.",
       shortName: "Vishnu",
@@ -85,6 +99,8 @@ const COLLECTIONS: CollectionSeed[] = [
   {
     handle: "temple-art",
     title: "Temple Art",
+    cover: "indrajith",
+    thumbs: ["yelli", "indrajith", "yelli"],
     metadata: {
       line: "Architecture, carried home.",
       shortName: "Temple",
@@ -346,7 +362,17 @@ async function main() {
   const collectionIds = new Map<string, string>()
   for (const seed of COLLECTIONS) {
     const found = existing.collections.find((c) => c.handle === seed.handle)
-    const payload = { title: seed.title, handle: seed.handle, metadata: seed.metadata }
+    const payload = {
+      title: seed.title,
+      handle: seed.handle,
+      metadata: {
+        ...seed.metadata,
+        cover: `/media/products/${seed.cover}.jpg`,
+        thumbs: seed.thumbs
+          .map((handle) => `/media/products/${handle}.jpg`)
+          .join(","),
+      },
+    }
     if (found) {
       await call("POST", `/admin/collections/${found.id}`, payload)
       collectionIds.set(seed.handle, found.id)
@@ -393,23 +419,25 @@ async function main() {
     if (!inventoryItemId) return
 
     const levelBody = { location_id: stockLocationId, stocked_quantity: seed.stock }
-    const createResponse = await fetch(
-      `${BACKEND}/admin/inventory-items/${inventoryItemId}/location-levels`,
-      { method: "POST", headers, body: JSON.stringify(levelBody) }
+    const levels = await call<{
+      inventory_levels: { id: string; location_id: string }[]
+    }>("GET", `/admin/inventory-items/${inventoryItemId}/location-levels`)
+    const existingLevel = levels.inventory_levels.find(
+      (level) => level.location_id === stockLocationId
     )
 
-    if (!createResponse.ok) {
-      const levels = await call<{
-        inventory_levels: { id: string; location_id: string }[]
-      }>("GET", `/admin/inventory-items/${inventoryItemId}/location-levels`)
-      const level = levels.inventory_levels.find((l) => l.location_id === stockLocationId)
-      if (level) {
-        await call(
-          "POST",
-          `/admin/inventory-items/${inventoryItemId}/location-levels/${level.id}`,
-          { stocked_quantity: seed.stock }
-        )
-      }
+    if (existingLevel) {
+      await call(
+        "POST",
+        `/admin/inventory-items/${inventoryItemId}/location-levels/${existingLevel.location_id}`,
+        { stocked_quantity: seed.stock }
+      )
+    } else {
+      await call(
+        "POST",
+        `/admin/inventory-items/${inventoryItemId}/location-levels`,
+        levelBody
+      )
     }
   }
 

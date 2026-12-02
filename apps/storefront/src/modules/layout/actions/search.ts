@@ -1,7 +1,7 @@
 "use server"
 
 import { listAllProducts } from "@lib/data/catalog"
-import { productPrice, productMeta, defaultVariant } from "@lib/util/catalog"
+import { productPrice, productMeta, defaultVariant } from "@lib/catalog/product"
 
 export type SearchHit = {
   id: string

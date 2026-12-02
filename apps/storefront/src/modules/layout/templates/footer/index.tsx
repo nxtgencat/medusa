@@ -1,5 +1,5 @@
 import { listCollections } from "@lib/data/collections"
-import { sortCollections } from "@lib/util/catalog"
+import { sortCollections } from "@lib/catalog/product"
 
 import FooterClient from "./footer-client"
 

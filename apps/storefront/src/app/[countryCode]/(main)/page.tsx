@@ -1,12 +1,10 @@
-import { Metadata } from "next"
-
-import FeaturedProducts from "@modules/home/components/featured-products"
-import Hero from "@modules/home/components/hero"
-import { listCollections } from "@lib/data/collections"
-import { getRegion, listRegions } from "@lib/data/regions"
-import { toJsonLd } from "@lib/util/product-structured-data"
 import { getSiteOrigin, listCountryCodes, STORE_NAME } from "@lib/util/site"
+import { listRegions } from "@lib/data/regions"
+import { toJsonLd } from "@lib/util/product-structured-data"
 import { buildRegionsReturnPolicies } from "@lib/util/store-policies"
+import HomeTemplate from "@modules/home/templates"
+import { Metadata } from "next"
+import { brand } from "@lib/brand"
 
 export const dynamic = "force-static"
 export const revalidate = 60
@@ -18,9 +16,8 @@ export async function generateMetadata(props: {
   const [origin, regions] = await Promise.all([getSiteOrigin(), listRegions()])
 
   return {
-    title: "Medusa Next.js Starter Template",
-    description:
-      "A performant frontend ecommerce starter template with Next.js 16 and Medusa.",
+    title: `${brand.name} — ${brand.tagline}`,
+    description: brand.description,
     alternates: {
       canonical: `${origin}/${countryCode}`,
       languages: {
@@ -33,38 +30,34 @@ export async function generateMetadata(props: {
         "x-default": origin,
       },
     },
+    openGraph: {
+      title: `${brand.name} — ${brand.tagline}`,
+      description: brand.description,
+      url: `${origin}/${countryCode}`,
+      siteName: brand.name,
+    },
   }
 }
 
-export default async function Home(props: {
+export default async function HomePage(props: {
   params: Promise<{ countryCode: string }>
 }) {
-  const params = await props.params
-
-  const { countryCode } = params
-
-  const region = await getRegion(countryCode)
-
-  const { collections } = await listCollections({
-    fields: "id, handle, title",
-  })
-
-  if (!collections || !region) {
-    return null
-  }
+  const { countryCode } = await props.params
 
   const [origin, regions] = await Promise.all([getSiteOrigin(), listRegions()])
   const homeUrl = `${origin}/${countryCode}`
   const returnPolicies = buildRegionsReturnPolicies(regions)
+
   const structuredData = [
     {
       "@context": "https://schema.org",
       "@type": "Organization",
-      name: STORE_NAME,
+      name: brand.name,
       url: origin,
-      ...(returnPolicies.length
-        ? { hasMerchantReturnPolicy: returnPolicies }
-        : {}),
+      email: brand.email,
+      slogan: brand.tagline,
+      sameAs: [brand.instagram.href],
+      ...(returnPolicies.length ? { hasMerchantReturnPolicy: returnPolicies } : {}),
     },
     {
       "@context": "https://schema.org",
@@ -88,12 +81,7 @@ export default async function Home(props: {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: toJsonLd(structuredData) }}
       />
-      <Hero />
-      <div className="py-12">
-        <ul className="flex flex-col gap-x-6">
-          <FeaturedProducts collections={collections} region={region} />
-        </ul>
-      </div>
+      <HomeTemplate countryCode={countryCode} />
     </>
   )
 }
