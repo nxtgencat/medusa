@@ -1,6 +1,6 @@
 "use client"
 
-import { useSearchParams } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useState } from "react"
 
 import { confirmEmailVerification } from "@lib/data/customer"
@@ -11,6 +11,7 @@ import { LocalizedLink } from "@modules/design/localized-link"
 /** Email verification landing page. Confirms the token, then points at sign-in. */
 export function VerifyAccount({ countryCode }: { countryCode: string }) {
   const searchParams = useSearchParams()
+  const router = useRouter()
   const [state, setState] = useState<"working" | "ok" | "error">("working")
   const [error, setError] = useState<string | null>(null)
 
@@ -59,7 +60,7 @@ export function VerifyAccount({ countryCode }: { countryCode: string }) {
           Sign in
         </LocalizedLink>
       ) : state === "error" ? (
-        <Button variant="light" className="mt-6" onClick={() => window.location.assign(`/${countryCode}/account`)}>
+        <Button variant="light" className="mt-6" onClick={() => router.push(`/${countryCode}/account`)}>
           Go to sign in
         </Button>
       ) : null}

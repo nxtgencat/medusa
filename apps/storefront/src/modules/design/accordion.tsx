@@ -3,7 +3,6 @@
 import { Accordion as AccordionPrimitive } from "radix-ui"
 import { Plus } from "lucide-react"
 
-import { cn } from "@lib/design/cn"
 
 export const Accordion = AccordionPrimitive.Root
 

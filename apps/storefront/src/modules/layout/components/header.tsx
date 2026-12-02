@@ -1,8 +1,7 @@
 "use client"
 
-import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Heart, Menu, Search, ShoppingBag, User } from "lucide-react"
+import { Menu, Search, ShoppingBag, User } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { cn } from "@lib/design/cn"
@@ -31,11 +30,6 @@ export function Header({
   const pathname = usePathname()
   const [megaOpen, setMegaOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-
-  useEffect(() => {
-    setMegaOpen(false)
-    setMenuOpen(false)
-  }, [pathname])
 
   const isActive = (href: string) =>
     href === "/shop"

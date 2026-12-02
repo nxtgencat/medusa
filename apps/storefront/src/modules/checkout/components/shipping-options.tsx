@@ -63,16 +63,27 @@ export function ShippingOptions({
   useEffect(() => {
     let cancelled = false
 
+    // Derived from the same values the effect depends on, so the dependency
+    // array can list them honestly instead of hiding a stale closure.
+    const methods = availableShippingMethods.filter(
+      (method) =>
+        (
+          method as unknown as {
+            service_zone?: { fulfillment_set?: { type?: string } }
+          }
+        ).service_zone?.fulfillment_set?.type !== "pickup"
+    )
+
     const run = async () => {
-      if (!hasPincode || deliveryMethods.length === 0) {
-        setQuotes(deliveryMethods.map((option) => ({ option, price: toPriceQuote(option) })))
+      if (!hasPincode || methods.length === 0) {
+        setQuotes(methods.map((option) => ({ option, price: toPriceQuote(option) })))
         setIsLoading(false)
         return
       }
 
       setIsLoading(true)
       const results = await Promise.all(
-        deliveryMethods.map(async (option) => {
+        methods.map(async (option) => {
           const quoted = await quoteShippingOption(option.id, cart.id)
           return { option: quoted ?? option, price: toPriceQuote(quoted ?? option) }
         })
@@ -93,7 +104,7 @@ export function ShippingOptions({
     // option list are new objects on every render, and depending on them
     // re-quoted forever. A rate depends on the destination and on what is in
     // the cart, because the provider prices chargeable weight.
-  }, [cart.id, itemKey, hasPincode, methodKey])
+  }, [availableShippingMethods, cart.id, itemKey, hasPincode, methodKey])
 
   const nothingAvailable = quotes.length > 0 && quotes.every((quote) => quote.price.amount === null)
   const usedFallback = quotes.some((quote) => quote.price.fallback)

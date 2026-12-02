@@ -23,16 +23,27 @@ export async function cartBadgeCount(page: Page): Promise<number> {
   return match ? Number(match[1]) : 0
 }
 
-/** Open the first product from the shop listing and return its handle. */
+/** Open the first in-stock product from the shop listing and return its handle. */
 export async function openFirstProduct(page: Page): Promise<string> {
   await goto(page, "/shop")
-  const firstCard = page.locator('a[href*="/products/"]').first()
-  await expect(firstCard).toBeVisible()
-  const href = await firstCard.getAttribute("href")
-  const handle = href!.split("/products/")[1].split(/[?#]/)[0]
-  await firstCard.click()
-  await page.waitForURL(new RegExp(`/products/${handle}`))
-  return handle
+  const cards = page.locator('a[href*="/products/"]')
+  await expect(cards.first()).toBeVisible()
+
+  const count = await cards.count()
+  for (let index = 0; index < count; index += 1) {
+    const card = cards.nth(index)
+    const href = await card.getAttribute("href")
+    const handle = href!.split("/products/")[1].split(/[?#]/)[0]
+    await card.click()
+    await page.waitForURL(new RegExp(`/products/${handle}`))
+    // A sold-out piece has no add button, so try the next one.
+    if (await page.getByTestId("add-product-button").isVisible().catch(() => false)) {
+      return handle
+    }
+    await goto(page, "/shop")
+  }
+
+  throw new Error("No in-stock product found in the catalogue")
 }
 
 /** Add one unit of the currently open product to the cart. */

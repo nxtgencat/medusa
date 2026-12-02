@@ -54,20 +54,20 @@ export function SearchModal({ countryCode }: { countryCode: string }) {
   useEffect(() => {
     if (!open) return
     const term = query.trim()
-    if (!term) {
-      setHits([])
-      setLoading(false)
-      return
-    }
-    setLoading(true)
     const timer = setTimeout(async () => {
+      if (!term) {
+        setHits([])
+        setLoading(false)
+        return
+      }
+      setLoading(true)
       try {
         const results = await searchProducts({ query: term, countryCode })
         setHits(results)
       } finally {
         setLoading(false)
       }
-    }, 200)
+    }, term ? 200 : 0)
     return () => clearTimeout(timer)
   }, [query, countryCode, open])
 

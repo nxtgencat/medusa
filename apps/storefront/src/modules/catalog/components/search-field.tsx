@@ -19,10 +19,6 @@ export function SearchField({
   const [value, setValue] = useState(initialQuery)
 
   useEffect(() => {
-    setValue(initialQuery)
-  }, [initialQuery])
-
-  useEffect(() => {
     const term = value.trim()
     if (term === initialQuery.trim()) return
     const timer = setTimeout(() => {

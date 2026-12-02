@@ -9,6 +9,11 @@ export default defineConfig([
     rules: {
       "react-hooks/set-state-in-effect": "warn",
       "react-hooks/refs": "warn",
+      // Image optimisation is disabled in next.config.js (`unoptimized: true`),
+      // so next/image would add an img element and no optimisation. The store's
+      // own photography is served from /public at its native size, as the source
+      // UI did, and every image carries width/height or an aspect wrapper.
+      "@next/next/no-img-element": "off",
       "@typescript-eslint/no-unused-vars": [
         "error",
         {

@@ -1,12 +1,6 @@
 import Link from "next/link"
 
-export default function CheckoutLayout({
-  children,
-  params,
-}: {
-  children: React.ReactNode
-  params: Promise<{ countryCode: string }>
-}) {
+export default function CheckoutLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative w-full bg-white small:min-h-screen">
       <div className="h-[72px] border-b border-hairline-light bg-white">

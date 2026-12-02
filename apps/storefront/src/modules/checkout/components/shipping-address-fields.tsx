@@ -1,7 +1,7 @@
 "use client"
 
 import { HttpTypes } from "@medusajs/types"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 
 import { Field, Input } from "@modules/design/field"
 import { cn } from "@lib/design/cn"
@@ -43,25 +43,10 @@ export function ShippingAddressFields({
     [customer?.addresses, countries]
   )
 
-  useEffect(() => {
-    if (!cart) return
-    setForm((previous) => ({
-      ...previous,
-      "shipping_address.first_name": cart.shipping_address?.first_name ?? previous["shipping_address.first_name"],
-      "shipping_address.last_name": cart.shipping_address?.last_name ?? previous["shipping_address.last_name"],
-      "shipping_address.address_1": cart.shipping_address?.address_1 ?? previous["shipping_address.address_1"],
-      "shipping_address.postal_code": cart.shipping_address?.postal_code ?? previous["shipping_address.postal_code"],
-      "shipping_address.city": cart.shipping_address?.city ?? previous["shipping_address.city"],
-      "shipping_address.province": cart.shipping_address?.province ?? previous["shipping_address.province"],
-      "shipping_address.phone": cart.shipping_address?.phone ?? previous["shipping_address.phone"],
-      email: cart.email ?? previous.email,
-    }))
-  }, [cart])
-
   const set = (name: string) => (event: React.ChangeEvent<HTMLInputElement>) =>
     setForm((previous) => ({ ...previous, [name]: event.target.value }))
 
-  const useSaved = (address: HttpTypes.StoreCustomerAddress) => {
+  const applySavedAddress = (address: HttpTypes.StoreCustomerAddress) => {
     setForm((previous) => ({
       ...previous,
       "shipping_address.first_name": address.first_name ?? "",
@@ -89,7 +74,7 @@ export function ShippingAddressFields({
               <button
                 key={address.id}
                 type="button"
-                onClick={() => useSaved(address)}
+                onClick={() => applySavedAddress(address)}
                 className="rounded-full border border-hairline-light bg-white px-3 py-1.5 text-left text-[12px] text-clay-600 transition-colors hover:border-kumkum-500/40 hover:text-clay-800"
               >
                 {address.address_1}, {address.city} {address.postal_code}

@@ -3,7 +3,6 @@ import "server-only"
 import { HttpTypes } from "@medusajs/types"
 
 import { retrieveCart } from "@lib/data/cart"
-import { brand } from "@lib/brand"
 import { productPrice } from "@lib/catalog/product"
 
 export type DrawerLine = {

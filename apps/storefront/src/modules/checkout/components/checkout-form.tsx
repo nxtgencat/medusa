@@ -3,7 +3,7 @@
 import { HttpTypes } from "@medusajs/types"
 import { AlertCircle, Loader2 } from "lucide-react"
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useActionState, useEffect, useState } from "react"
+import { useActionState, useState } from "react"
 
 import { initiatePaymentSession } from "@lib/data/cart"
 import { getPaymentInfo, isCashfree, isStripeLike, paymentDescription } from "@lib/constants"
@@ -60,10 +60,6 @@ export function CheckoutForm({
     params.set("step", next)
     router.push(`${pathname}?${params.toString()}`, { scroll: false })
   }
-
-  useEffect(() => {
-    setPaymentError(null)
-  }, [step])
 
   const choosePayment = async (providerId: string) => {
     setPaymentError(null)

@@ -15,13 +15,15 @@ import { LocalizedLink } from "@modules/design/localized-link"
  */
 export function ContactDock({ countryCode }: { countryCode: string }) {
   const [open, setOpen] = useState(false)
+  // Hidden until the hero leaves the viewport. Without an observer (very old
+  // browsers) the dock is simply shown, which is the safe default.
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
     const hero = document.querySelector('[aria-labelledby="hero-heading"]')
     if (!hero || typeof IntersectionObserver === "undefined") {
-      setVisible(true)
-      return
+      const timer = setTimeout(() => setVisible(true), 0)
+      return () => clearTimeout(timer)
     }
     const observer = new IntersectionObserver(
       (entries) => {
