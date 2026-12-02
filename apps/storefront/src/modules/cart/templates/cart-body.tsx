@@ -1,28 +1,28 @@
 "use client"
 
 import { ArrowRight, Trash2 } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useTransition } from "react"
 import { toast } from "sonner"
 
 import { brand, formatMoney } from "@lib/brand"
 import type { CartViewData } from "@lib/data/cart-view"
 import { freeDeliveryProgress } from "@lib/catalog/cart-progress"
 
-import { Button } from "@modules/design/button"
-import { Input } from "@modules/design/field"
-import { notifyCartUpdated } from "@modules/layout/hooks/use-cart-count"
 import { LocalizedLink } from "@modules/design/localized-link"
+import { notifyCartUpdated } from "@modules/layout/hooks/use-cart-count"
 import { QuantityStepper } from "@modules/design/quantity-stepper"
 import { EmptyState } from "@modules/design/states"
-import { cn } from "@lib/design/cn"
 
-import { applyCoupon, changeLineQuantity, clearCoupon, removeLine } from "../actions/cart"
+import { changeLineQuantity, removeLine } from "../actions/cart"
 
-/** The cart page body: lines, free-delivery progress, summary and coupon. */
+/**
+ * The cart page body: lines, free-delivery progress and the order summary.
+ * A promotion code is entered at checkout, which is where the customer is
+ * reviewing what they will actually be charged; the summary here still shows
+ * any discount Medusa has already applied, automatic or entered earlier.
+ */
 export function CartBody({ countryCode, cart }: { countryCode: string; cart: CartViewData | null }) {
   const [pending, startTransition] = useTransition()
-  const [coupon, setCoupon] = useState("")
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
   if (!cart || cart.lines.length === 0) {
     return (
@@ -57,13 +57,6 @@ export function CartBody({ countryCode, cart }: { countryCode: string; cart: Car
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Could not remove the line")
       }
-    })
-  }
-
-  const submitCoupon = () => {
-    startTransition(async () => {
-      const result = await applyCoupon(coupon)
-      setMessage({ ok: result.ok, text: result.message })
     })
   }
 
@@ -182,7 +175,10 @@ export function CartBody({ countryCode, cart }: { countryCode: string; cart: Car
             </div>
             {cart.discountPaise > 0 ? (
               <div className="flex items-baseline justify-between gap-3">
-                <dt className="text-kumkum-500">Discount ({cart.couponCode})</dt>
+                <dt className="text-kumkum-500">
+                  Discount
+                  {cart.couponCode ? ` (${cart.couponCode})` : ""}
+                </dt>
                 <dd className="num text-kumkum-500" data-testid="cart-discount">
                   −{formatMoney(cart.discountPaise)}
                 </dd>
@@ -207,67 +203,9 @@ export function CartBody({ countryCode, cart }: { countryCode: string; cart: Car
               </span>
             </div>
             <p className="mt-1.5 text-[12px] text-clay-600">
-              Includes {formatMoney(cart.taxPaise)} GST. Delivery is calculated at checkout.
+              Includes {formatMoney(cart.taxPaise)} GST. Delivery and promotion codes are
+              handled at checkout.
             </p>
-          </div>
-
-          <div className="mt-5 border-t border-hairline-light pt-4">
-            <label htmlFor="coupon" className="text-[12px] font-medium text-clay-800">
-              Coupon
-            </label>
-            <div className="mt-2 flex gap-2">
-              <Input
-                id="coupon"
-                value={coupon}
-                onChange={(event) => setCoupon(event.target.value.toUpperCase())}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault()
-                    submitCoupon()
-                  }
-                }}
-                placeholder="Enter code"
-                className="h-10 text-[16px] uppercase tracking-[0.03em] md:text-[13px]"
-                aria-describedby="coupon-message"
-                aria-invalid={message ? !message.ok : undefined}
-                data-testid="discount-input"
-              />
-              <Button
-                variant="light-outline"
-                size="sm"
-                className="h-10 shrink-0 px-4"
-                onClick={submitCoupon}
-                disabled={pending || coupon.trim() === ""}
-                data-testid="discount-apply-button"
-              >
-                {cart.couponCode ? "Change" : "Apply"}
-              </Button>
-            </div>
-            <p
-              id="coupon-message"
-              aria-live="polite"
-              data-testid="discount-error-message"
-              className={cn(
-                "mt-2 text-[12px] leading-snug",
-                message && !message.ok ? "text-kumkum-500" : "text-tulsi-700"
-              )}
-            >
-              {message?.text ?? ""}
-            </p>
-            {cart.couponCode ? (
-              <button
-                type="button"
-                onClick={() =>
-                  startTransition(async () => {
-                    await clearCoupon(cart.couponCode ?? "")
-                    setMessage({ ok: true, text: "Coupon removed." })
-                  })
-                }
-                className="mt-1 text-[12px] text-clay-600 underline decoration-hairline-light underline-offset-2 hover:text-clay-800"
-              >
-                Remove coupon
-              </button>
-            ) : null}
           </div>
 
           <LocalizedLink
@@ -291,7 +229,6 @@ export function CartBody({ countryCode, cart }: { countryCode: string; cart: Car
           {brand.shipping.promise}. {brand.shipping.note}
         </p>
       </aside>
-
     </div>
   )
 }

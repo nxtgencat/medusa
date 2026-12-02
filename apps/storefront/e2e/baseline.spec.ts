@@ -30,6 +30,28 @@ test.describe("catalogue", () => {
     await expect(page.getByRole("heading", { name: /where divinity/i })).toBeVisible()
   })
 
+  test("the collections panel shows every realm with its cover image", async ({ page }) => {
+    await goto(page, "/")
+    await page.getByRole("button", { name: "Collections" }).hover()
+
+    const panel = page.locator("#mega-panel")
+    await expect(panel).toBeVisible()
+
+    const links = panel.getByRole("link")
+    await expect(links).toHaveCount(4)
+
+    // Every realm must carry a loaded photograph, not the empty velvet well the
+    // panel showed when it read a collection field Medusa does not have.
+    const images = panel.locator("img")
+    await expect(images).toHaveCount(4)
+    for (const image of await images.all()) {
+      const loaded = await image.evaluate(
+        (element) => (element as HTMLImageElement).naturalWidth > 0
+      )
+      expect(loaded).toBe(true)
+    }
+  })
+
   test("shop lists products and a product opens with a price", async ({ page }) => {
     await goto(page, "/shop")
     const cards = page.locator('a[href*="/products/"]')
@@ -108,17 +130,16 @@ test.describe("cart", () => {
       .toBeGreaterThan(before)
   })
 
-  test("an unknown promo code reports an error and leaves the cart intact", async ({ page }) => {
+  test("the cart shows a discount but no code field", async ({ page }) => {
     await openFirstProduct(page)
     await addCurrentProductToCart(page)
     await goto(page, "/cart")
 
-    const input = page.getByTestId("discount-input")
-    await expect(input).toBeVisible()
-    await input.fill("NOTAREALCODE")
-    await page.getByTestId("discount-apply-button").click()
-    await expect(page.getByTestId("discount-error-message")).not.toBeEmpty({ timeout: 20_000 })
+    // The code is entered at checkout; the cart only reports a discount Medusa
+    // has already applied, automatic or otherwise.
+    await expect(page.getByTestId("discount-input")).toHaveCount(0)
     await expect(page.getByTestId("product-row").first()).toBeVisible()
+    await expect(page.getByTestId("cart-total")).toContainText(/₹/)
   })
 })
 
@@ -154,6 +175,24 @@ test.describe("checkout", () => {
 
     await page.goBack()
     await expect(page).toHaveURL(/step=address/)
+  })
+
+  test("an invalid promotion code reports the code and leaves the total alone", async ({ page }) => {
+    await openFirstProduct(page)
+    await addCurrentProductToCart(page)
+    await goToCheckout(page)
+
+    const input = page.getByTestId("discount-input")
+    await expect(input).toBeVisible()
+    const totalBefore = await page.getByTestId("cart-total").innerText()
+
+    await input.fill("NOTAREALCODE")
+    await page.getByTestId("discount-apply-button").click()
+    await expect(page.getByTestId("discount-error-message")).toContainText(
+      /not a valid coupon code/i,
+      { timeout: 20_000 }
+    )
+    await expect(page.getByTestId("cart-total")).toHaveText(totalBefore)
   })
 })
 

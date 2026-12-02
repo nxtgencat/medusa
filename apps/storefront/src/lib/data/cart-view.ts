@@ -27,6 +27,8 @@ export type CartViewData = {
   totalPaise: number
   currencyCode: string
   couponCode: string | null
+  /** Every promotion Medusa applied, including automatic ones. */
+  promotions: { code: string | null; automatic: boolean }[]
   regionId: string
 }
 
@@ -68,9 +70,11 @@ export const cartView = async (): Promise<CartViewData | null> => {
     }
   })
 
-  const promotions = (cart.promotions ?? [])
-    .map((promotion) => promotion.code)
-    .filter((code): code is string => Boolean(code))
+  const promotions = (cart.promotions ?? []).map((promotion) => ({
+    code: promotion.code ?? null,
+    automatic: Boolean((promotion as { is_automatic?: boolean }).is_automatic),
+  }))
+  const firstCode = promotions.find((promotion) => promotion.code)?.code ?? null
 
   return {
     id: cart.id,
@@ -82,7 +86,8 @@ export const cartView = async (): Promise<CartViewData | null> => {
     taxPaise: toPaise(cart.tax_total),
     totalPaise: toPaise(cart.total),
     currencyCode: cart.currency_code ?? "inr",
-    couponCode: promotions[0] ?? null,
+    couponCode: firstCode,
+    promotions,
     regionId: cart.region_id ?? "",
   }
 }

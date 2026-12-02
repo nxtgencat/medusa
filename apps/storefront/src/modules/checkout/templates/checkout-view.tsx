@@ -3,6 +3,7 @@ import { HttpTypes } from "@medusajs/types"
 import { brand, formatMoney } from "@lib/brand"
 
 import { CheckoutForm } from "@modules/checkout/components/checkout-form"
+import { PromotionCode } from "@modules/cart/components/promotion-code"
 import { LocalizedLink } from "@modules/design/localized-link"
 
 /**
@@ -87,6 +88,13 @@ function OrderSummary({
   const total = Math.round((cart.total ?? 0) * 100)
   const subtotal = Math.round((cart.item_subtotal ?? 0) * 100)
   const method = cart.shipping_methods?.[0]
+  const promotions = (cart.promotions ?? []).map((promotion) => ({
+    code: promotion.code ?? null,
+    automatic: Boolean((promotion as { is_automatic?: boolean }).is_automatic),
+  }))
+  const manualCode = promotions.find(
+    (promotion) => promotion.code && !promotion.automatic
+  )?.code
 
   return (
     <aside className="lg:sticky lg:top-6 lg:h-fit">
@@ -122,7 +130,9 @@ function OrderSummary({
           <SummaryRow label="Subtotal" value={formatMoney(subtotal)} />
           {discount > 0 ? (
             <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-kumkum-500">Discount</dt>
+              <dt className="text-kumkum-500">
+                Discount{manualCode ? ` (${manualCode})` : ""}
+              </dt>
               <dd className="num text-kumkum-500" data-testid="cart-discount">
                 −{formatMoney(discount)}
               </dd>
@@ -153,6 +163,8 @@ function OrderSummary({
             {method.name} selected
           </p>
         ) : null}
+
+        <PromotionCode applied={promotions} />
 
         <LocalizedLink
           href="/cart"
