@@ -7,14 +7,16 @@ import { HttpTypes } from "@medusajs/types"
  * one supplies the display price.
  */
 
-const paise = (amount: number | null | undefined) =>
-  typeof amount === "number" ? Math.round(amount) : 0
+/**
+ * Medusa's `calculated_amount` is in the currency's major unit (2000 means
+ * ₹2,000), while the source UI's own maths is in paise. Convert once here so
+ * every price the UI prints goes through the same formatter.
+ */
+const toPaise = (amount: number | null | undefined) =>
+  typeof amount === "number" ? Math.round(amount * 100) : 0
 
 export const variantPrice = (variant?: HttpTypes.StoreProductVariant) =>
-  paise(
-    variant?.calculated_price?.calculated_amount ??
-      variant?.prices?.find((price) => price.currency_code === "inr")?.amount
-  )
+  toPaise(variant?.calculated_price?.calculated_amount)
 
 /** Cheapest priced variant; the products the store sells have exactly one. */
 export const cheapestVariant = (product: HttpTypes.StoreProduct) => {

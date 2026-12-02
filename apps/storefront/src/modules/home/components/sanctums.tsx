@@ -123,9 +123,9 @@ export function Sanctums({
                   <div className="sanctum-medallion-stage">
                     <Halo />
                     <div className="sanctum-disc crimson-velvet">
-                      {meta.cover || collection.thumbnail ? (
+                      {meta.cover ? (
                         <img
-                          src={meta.cover || collection.thumbnail || ""}
+                          src={meta.cover}
                           alt={collection.title}
                           loading="lazy"
                           decoding="async"

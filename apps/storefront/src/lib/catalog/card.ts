@@ -21,6 +21,7 @@ export type CardProduct = {
   badge: string
   variantId: string | null
   inStock: boolean
+  featured: boolean
 }
 
 export const toCardProduct = (product: HttpTypes.StoreProduct): CardProduct => {
@@ -36,5 +37,6 @@ export const toCardProduct = (product: HttpTypes.StoreProduct): CardProduct => {
     badge: meta.badge,
     variantId: variant?.id ?? null,
     inStock: productStock(product) > 0,
+    featured: meta.featured,
   }
 }

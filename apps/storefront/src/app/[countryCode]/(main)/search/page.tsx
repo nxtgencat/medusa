@@ -1,72 +1,78 @@
 import { Metadata } from "next"
-import { notFound } from "next/navigation"
 
-import { listProducts } from "@lib/data/products"
-import { getRegion } from "@lib/data/regions"
-import ProductPreview from "@modules/products/components/product-preview"
-import SearchForm from "@modules/search/components/search-form"
+import { listAllProducts } from "@lib/data/catalog"
+import { toCardProduct } from "@lib/catalog/card"
+import { getSiteOrigin } from "@lib/util/site"
 
-const RESULT_LIMIT = 24
+import { ListingView } from "@modules/catalog/components/listing-view"
+import { SearchField } from "@modules/catalog/components/search-field"
+import { EmptyState } from "@modules/design/states"
 
 type Props = {
   params: Promise<{ countryCode: string }>
   searchParams: Promise<{ q?: string | string[] }>
 }
 
-const getQuery = (q?: string | string[]) =>
-  (Array.isArray(q) ? q[0] : q)?.trim().slice(0, 200) ?? ""
+const getQuery = (value?: string | string[]) =>
+  (Array.isArray(value) ? value[0] : value)?.trim().slice(0, 200) ?? ""
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const query = getQuery((await props.searchParams).q)
+  const { countryCode } = await props.params
+  const origin = await getSiteOrigin()
   return {
-    title: query ? `Search results for "${query}"` : "Search",
+    title: query ? `Search results for “${query}”` : "Search",
     robots: { index: false, follow: true },
+    alternates: { canonical: `${origin}/${countryCode}/search` },
   }
 }
 
 export default async function SearchPage(props: Props) {
-  const { countryCode } = await props.params
-  const query = getQuery((await props.searchParams).q)
+  const [{ countryCode }, searchParams] = await Promise.all([props.params, props.searchParams])
+  const query = getQuery(searchParams.q)
 
-  const region = await getRegion(countryCode)
-  if (!region) {
-    notFound()
-  }
-
-  const { response } = query
-    ? await listProducts({
-        countryCode,
-        queryParams: { q: query, limit: RESULT_LIMIT },
-      })
-    : { response: { products: [], count: 0 } }
+  const products = query ? await listAllProducts({ countryCode, query, limit: 50 }) : []
+  const cards = products.map(toCardProduct)
 
   return (
-    <div className="content-container py-6" data-testid="search-container">
-      <h1 className="text-2xl-semi mb-6">
-        {query ? `Search results for "${query}"` : "Search"}
-      </h1>
-      <SearchForm countryCode={countryCode} defaultValue={query} className="mb-8 max-w-xl" />
-      {query && (
-        <p className="text-small-regular text-ui-fg-subtle mb-6">
-          {response.count} {response.count === 1 ? "product" : "products"} found
-        </p>
-      )}
-      {query && response.products.length === 0 ? (
-        <p className="text-ui-fg-subtle">
-          No products match your search. Try a different keyword.
-        </p>
-      ) : (
-        <ul
-          className="grid grid-cols-2 w-full small:grid-cols-3 medium:grid-cols-4 gap-x-6 gap-y-8"
-          data-testid="search-results"
-        >
-          {response.products.map((product) => (
-            <li key={product.id}>
-              <ProductPreview product={product} region={region} />
-            </li>
-          ))}
-        </ul>
-      )}
+    <div className="bg-white">
+      <div className="container-page py-10 md:py-14">
+        <p className="text-[12px] font-medium text-kumkum-500">Search</p>
+        <h1 className="mt-2 font-display text-[clamp(28px,4vw,44px)] leading-tight text-clay-800">
+          {query ? `Results for “${query}”` : "Look for an object."}
+        </h1>
+
+        <SearchField initialQuery={query} basePath={`/${countryCode}/search`} />
+
+        <div className="mt-10">
+          {!query ? (
+            <EmptyState
+              title="Type a name, a realm, or a piece"
+              body="Search covers the catalogue, the collections and the copy on each product."
+            />
+          ) : cards.length === 0 ? (
+            <EmptyState
+              title={`Nothing matches “${query}”`}
+              body="Try a shorter word, or browse the catalogue."
+              action={{ label: "Browse all", href: `/${countryCode}/shop` }}
+            />
+          ) : (
+            <ListingView
+              countryCode={countryCode}
+              basePath={`/${countryCode}/search`}
+              fixedParams={{ q: query }}
+              result={{
+                items: cards,
+                total: cards.length,
+                pageCount: 1,
+                page: 1,
+                unfilteredTotal: cards.length,
+                availableBands: [],
+              }}
+            />
+          )}
+        </div>
+      </div>
     </div>
   )
 }
