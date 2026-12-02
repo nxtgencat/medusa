@@ -1,29 +1,605 @@
+/* Global stylesheet.
+
+   Tailwind's directives come first: Tailwind 3 refuses `@layer` rules in a file
+   that has not declared its own layers yet. The store's tokens, components,
+   motion and toast rules then join those layers below, so every colour, radius
+   and shadow is defined exactly once. */
+
 @import "tailwindcss/base";
 @import "tailwindcss/components";
 @import "tailwindcss/utilities";
+/* Srishti Artlier design tokens, ported from the source UI's Tailwind v4 @theme.
+   Every value lives here once; components reference the token, never the hex. */
+
+@layer base {
+  :root {
+    /* Light page surfaces */
+    --color-landing: #ffffff;
+    --color-pearl: #fbf8f4;
+    --color-sandal-50: #fbf8f4;
+    --color-sandal-100: #f6f0e8;
+    --color-sandal-200: #f0e6da;
+    --color-sandal-300: #ddd0c0;
+
+    /* Text */
+    --color-clay-800: #2a1113;
+    --color-clay-600: #6f5153;
+
+    /* Crimson */
+    --color-kumkum-500: #94181a;
+    --color-kumkum-700: #5e0c0e;
+
+    /* Gold */
+    --color-saffron-500: #cda656;
+    --color-ember-400: #dfc073;
+    --color-gold-300: #e8c882;
+    --color-gold-500: #d4a038;
+    --color-gold-700: #7e5410;
+
+    /* Status */
+    --color-tulsi-700: #2f4a3a;
+
+    /* Velvet effect */
+    --color-velvet-base: #8e1618;
+    --color-velvet-vein: #b11216;
+    --color-velvet-shadow: #4d0a0c;
+    --color-velvet-deep: #380407;
+    --color-velvet-lift: #c41a1e;
+    --color-velvet-glow: #e0be74;
+    --color-velvet-ink: #0a0102;
+
+    /* Hairlines */
+    --color-hairline-light: rgb(42 17 19 / 0.12);
+    --color-hairline-dark: rgb(42 17 19 / 0.16);
+
+    /* Gradients */
+    --grad-gold: linear-gradient(135deg, #fbe5a2 0%, #e5b856 45%, #b87e22 100%);
+    --grad-crimson: linear-gradient(135deg, #a81c1f 0%, #7d1113 100%);
+
+    /* Shape */
+    --radius-card: 16px;
+    --radius-inner: 8px;
+    --radius-ctl: 10px;
+
+    /* Motion */
+    --ease-out: cubic-bezier(0.2, 0, 0, 1);
+    --ease-sanctum: cubic-bezier(0.16, 1, 0.3, 1);
+
+    /* Elevation */
+    --shadow-lit:
+      0 0 0 1px rgb(42 17 19 / 0.08), 0 1px 2px rgb(42 17 19 / 0.05),
+      0 14px 30px -14px rgb(42 17 19 / 0.18);
+    --shadow-lit-hover:
+      0 0 0 1px rgb(148 24 26 / 0.22), 0 2px 4px rgb(42 17 19 / 0.06),
+      0 22px 44px -18px rgb(148 24 26 / 0.3);
+    --shadow-sandal:
+      0 0 0 1px rgb(42 17 19 / 0.08), 0 1px 2px rgb(42 17 19 / 0.08),
+      0 14px 30px -14px rgb(42 17 19 / 0.22);
+    --shadow-deep: 0 30px 80px -32px rgb(42 17 19 / 0.35);
+
+    --header-h: 72px;
+    color-scheme: light;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    background: var(--color-landing);
+    overflow-x: clip;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-landing);
+    color: var(--color-clay-800);
+    font-size: 1rem;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display), Georgia, serif;
+    font-weight: 400;
+    line-height: 1.1;
+    letter-spacing: -0.005em;
+    text-wrap: balance;
+    margin: 0;
+    color: var(--color-clay-800);
+  }
+
+  p {
+    margin: 0;
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-kumkum-500) 16%, transparent);
+    color: var(--color-clay-800);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-kumkum-500);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+
+  .crimson-velvet :focus-visible,
+  .bg-clay-800 :focus-visible {
+    outline-color: var(--color-gold-300);
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--color-landing);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-sandal-300);
+    border-radius: 999px;
+    border: 2px solid var(--color-sandal-50);
+  }
+}
+
+@layer components {
+  .container-page {
+    width: 100%;
+    max-width: 87.5rem;
+    margin-inline: auto;
+    padding-inline: 20px;
+  }
+  @media (min-width: 768px) {
+    .container-page {
+      padding-inline: 32px;
+    }
+  }
+  @media (min-width: 1280px) {
+    .container-page {
+      padding-inline: 44px;
+    }
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+
+  /* The crimson velvet effect: six layered radials tuned to the fabric photograph. */
+  .crimson-velvet {
+    position: relative;
+    isolation: isolate;
+    background-color: var(--color-velvet-base);
+    background-image: radial-gradient(
+        circle 620px at 73% 52%,
+        color-mix(in srgb, var(--color-velvet-glow) 14%, transparent) 0%,
+        color-mix(in srgb, var(--color-velvet-shadow) 55%, transparent) 58%,
+        color-mix(in srgb, var(--color-velvet-deep) 80%, transparent) 100%
+      ),
+      radial-gradient(
+        46% 38% at 22% 18%,
+        color-mix(in srgb, var(--color-velvet-vein) 55%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        42% 44% at 78% 74%,
+        color-mix(in srgb, var(--color-velvet-deep) 70%, transparent),
+        transparent 72%
+      ),
+      radial-gradient(
+        30% 26% at 62% 22%,
+        color-mix(in srgb, var(--color-velvet-lift) 35%, transparent),
+        transparent 72%
+      ),
+      radial-gradient(
+        24% 30% at 38% 82%,
+        color-mix(in srgb, var(--color-velvet-vein) 40%, transparent),
+        transparent 74%
+      ),
+      radial-gradient(
+        34% 22% at 86% 36%,
+        color-mix(in srgb, var(--color-velvet-deep) 55%, transparent),
+        transparent 76%
+      );
+    background-size: 100% 100%, 180% 180%, 170% 170%, 160% 160%, 190% 190%, 150% 150%;
+    background-position: center, 0% 0%, 100% 100%, 50% 0%, 20% 80%, 90% 30%;
+    background-blend-mode: normal, screen, multiply, screen, screen, multiply;
+  }
+
+  .gold-rule {
+    height: 1px;
+    border: 0;
+    background: var(--grad-gold);
+    opacity: 0.5;
+  }
+
+  .sculpture-lift {
+    background: radial-gradient(
+      56% 46% at 50% 58%,
+      color-mix(in srgb, var(--color-velvet-glow) 26%, transparent),
+      transparent 72%
+    );
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .crimson-velvet--alive {
+    animation: velvet-drift 34s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+  }
+
+  .reveal {
+    opacity: 0;
+    transform: translateY(var(--reveal-y, 12px));
+    transition:
+      opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1),
+      transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .reveal.is-shown,
+  .reveal[data-shown="true"] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .reveal-heading {
+    opacity: 0;
+    transform: translateY(10px);
+    transition:
+      opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1),
+      transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .reveal-heading.is-shown {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes velvet-drift {
+  0% {
+    background-position: center, 0% 0%, 100% 100%, 50% 0%, 20% 80%, 90% 30%;
+  }
+  100% {
+    background-position: center, 38% 22%, 62% 74%, 28% 16%, 44% 58%, 64% 48%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal,
+  .reveal-heading {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Sacred Sanctums medallions ---------- */
+.sanctum-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2.25rem 1.375rem;
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .sanctum-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.75rem 1rem;
+  }
+}
+
+.sanctum-portal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.375rem 0.5rem 0.625rem;
+  text-align: center;
+  transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sanctum-medallion-stage {
+  position: relative;
+  display: flex;
+  height: 232px;
+  width: 232px;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.875rem;
+}
+
+@media (max-width: 640px) {
+  .sanctum-medallion-stage {
+    height: 168px;
+    width: 168px;
+  }
+}
+
+.sanctum-halo {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  opacity: 0.85;
+  pointer-events: none;
+  transition:
+    transform 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.3s ease;
+}
+
+.sanctum-portal:hover .sanctum-halo,
+.sanctum-portal:focus-visible .sanctum-halo {
+  opacity: 1;
+  transform: rotate(32deg) scale(1.03);
+}
+
+.sanctum-disc {
+  position: relative;
+  height: 192px;
+  width: 192px;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 3px solid var(--color-gold-500);
+  box-shadow: var(--shadow-lit);
+  transition: border-color 0.25s ease;
+}
+
+@media (max-width: 640px) {
+  .sanctum-disc {
+    height: 136px;
+    width: 136px;
+  }
+}
+
+.sanctum-portal:hover .sanctum-disc,
+.sanctum-portal:focus-visible .sanctum-disc {
+  border-color: var(--color-kumkum-500);
+}
+
+.sanctum-disc img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sanctum-portal:hover .sanctum-disc img,
+.sanctum-portal:focus-visible .sanctum-disc img {
+  transform: scale(1.09);
+}
+
+.sanctum-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 38%,
+    transparent 48%,
+    color-mix(in srgb, var(--color-velvet-ink) 62%, transparent) 100%
+  );
+}
+
+.sanctum-medallion-stage::after {
+  content: "";
+  position: absolute;
+  height: 192px;
+  width: 192px;
+  border-radius: 50%;
+  box-shadow:
+    0 16px 36px color-mix(in srgb, var(--color-kumkum-500) 26%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--color-gold-500) 28%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+  transition: opacity 0.32s ease;
+}
+
+@media (max-width: 640px) {
+  .sanctum-medallion-stage::after {
+    height: 136px;
+    width: 136px;
+  }
+}
+
+.sanctum-portal:hover .sanctum-medallion-stage::after,
+.sanctum-portal:focus-visible .sanctum-medallion-stage::after {
+  opacity: 1;
+}
+
+.sanctum-thumbs {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  transform: translateX(-50%);
+  align-items: center;
+  gap: 7px;
+}
+
+.sanctum-thumbs img {
+  height: 36px;
+  width: 36px;
+  border-radius: 50%;
+  border: 2px solid var(--color-landing);
+  object-fit: cover;
+  background: var(--color-sandal-200);
+  box-shadow: var(--shadow-sandal);
+  transition:
+    transform 0.28s cubic-bezier(0.2, 0, 0, 1),
+    border-color 0.2s ease;
+}
+
+.sanctum-thumbs img:nth-child(2) {
+  transform: translateY(4px);
+}
+
+.sanctum-portal:hover .sanctum-thumbs img:nth-child(1),
+.sanctum-portal:focus-visible .sanctum-thumbs img:nth-child(1) {
+  transform: translateY(-4px) scale(1.06);
+}
+
+.sanctum-portal:hover .sanctum-thumbs img:nth-child(2),
+.sanctum-portal:focus-visible .sanctum-thumbs img:nth-child(2) {
+  transform: translateY(0) scale(1.1);
+  border-color: var(--color-gold-500);
+}
+
+.sanctum-portal:hover .sanctum-thumbs img:nth-child(3),
+.sanctum-portal:focus-visible .sanctum-thumbs img:nth-child(3) {
+  transform: translateY(-4px) scale(1.06);
+}
+
+.sanctum-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-kumkum-500) 30%, transparent);
+  background: color-mix(in srgb, var(--color-kumkum-500) 6%, transparent);
+  padding: 6px 13px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-kumkum-500);
+  transition:
+    background-color 0.22s ease,
+    color 0.22s ease,
+    border-color 0.22s ease;
+}
+
+.sanctum-portal:hover .sanctum-pill,
+.sanctum-portal:focus-visible .sanctum-pill {
+  background-color: var(--color-kumkum-500);
+  border-color: var(--color-kumkum-500);
+  color: var(--color-landing);
+}
+
+.sanctum-arrow {
+  display: inline-block;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sanctum-portal:hover .sanctum-arrow,
+.sanctum-portal:focus-visible .sanctum-arrow {
+  transform: translateX(3px);
+}
+
+@keyframes select-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The app's toasts. Sonner's own stylesheet sets a system font on the toaster
+   element, which beats inheritance, so sonner is configured `unstyled` and these
+   rules give it the store's type and shape explicitly. */
+.toaster-root {
+  font-family: var(--font-sans), sans-serif;
+}
+
+.app-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(calc(100vw - 32px), 356px);
+  border: 1px solid var(--color-hairline-light);
+  border-left: 3px solid var(--color-kumkum-500);
+  border-radius: 10px;
+  background: #fff;
+  padding: 12px 14px;
+  box-shadow: var(--shadow-deep);
+  color: var(--color-clay-800);
+  font-family: var(--font-sans), sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.app-toast[data-type="success"] {
+  border-left-color: var(--color-tulsi-700);
+}
+
+.app-toast[data-type="error"] {
+  border-left-color: var(--color-kumkum-500);
+}
+
+.app-toast-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.app-toast-title {
+  font-weight: 600;
+  color: var(--color-clay-800);
+}
+
+.app-toast-description {
+  color: var(--color-clay-600);
+  font-size: 12.5px;
+}
+
+.app-toast-icon {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-kumkum-500) 8%, transparent);
+  color: var(--color-kumkum-500);
+}
+
+.app-toast[data-type="success"] .app-toast-icon {
+  background: color-mix(in srgb, var(--color-tulsi-700) 10%, transparent);
+  color: var(--color-tulsi-700);
+}
+
+.app-toast-action {
+  flex-shrink: 0;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--color-kumkum-500);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.app-toast-cancel {
+  flex-shrink: 0;
+  color: var(--color-clay-600);
+  font-size: 12.5px;
+}
 
 @layer utilities {
-  /* Chrome, Safari and Opera */
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
-
   .no-scrollbar::-webkit-scrollbar-track {
     background-color: transparent;
   }
-
   .no-scrollbar {
-    -ms-overflow-style: none; /* IE and Edge */
-    scrollbar-width: none; /* Firefox */
-  }
-
-  input:focus ~ label,
-  input:not(:placeholder-shown) ~ label {
-    @apply -translate-y-2 text-xsmall-regular;
-  }
-
-  input:focus ~ label {
-    @apply left-0;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
 
   input:-webkit-autofill,
@@ -35,8 +611,8 @@
   select:-webkit-autofill,
   select:-webkit-autofill:hover,
   select:-webkit-autofill:focus {
-    border: 1px solid #212121;
-    -webkit-text-fill-color: #212121;
+    border: 1px solid var(--color-hairline-light);
+    -webkit-text-fill-color: var(--color-clay-800);
     -webkit-box-shadow: 0 0 0px 1000px #fff inset;
     transition: background-color 5000s ease-in-out 0s;
   }
@@ -46,67 +622,5 @@
   input[type="search"]::-webkit-search-results-button,
   input[type="search"]::-webkit-search-results-decoration {
     -webkit-appearance: none;
-  }
-}
-
-@layer components {
-  .content-container {
-    @apply max-w-[1440px] w-full mx-auto px-6;
-  }
-
-  .contrast-btn {
-    @apply px-4 py-2 border border-black rounded-full hover:bg-black hover:text-white transition-colors duration-200 ease-in;
-  }
-
-  .text-xsmall-regular {
-    @apply text-[10px] leading-4 font-normal;
-  }
-
-  .text-small-regular {
-    @apply text-xs leading-5 font-normal;
-  }
-
-  .text-small-semi {
-    @apply text-xs leading-5 font-semibold;
-  }
-
-  .text-base-regular {
-    @apply text-sm leading-6 font-normal;
-  }
-
-  .text-base-semi {
-    @apply text-sm leading-6 font-semibold;
-  }
-
-  .text-large-regular {
-    @apply text-base leading-6 font-normal;
-  }
-
-  .text-large-semi {
-    @apply text-base leading-6 font-semibold;
-  }
-
-  .text-xl-regular {
-    @apply text-2xl leading-[36px] font-normal;
-  }
-
-  .text-xl-semi {
-    @apply text-2xl leading-[36px] font-semibold;
-  }
-
-  .text-2xl-regular {
-    @apply text-[30px] leading-[48px] font-normal;
-  }
-
-  .text-2xl-semi {
-    @apply text-[30px] leading-[48px] font-semibold;
-  }
-
-  .text-3xl-regular {
-    @apply text-[32px] leading-[44px] font-normal;
-  }
-
-  .text-3xl-semi {
-    @apply text-[32px] leading-[44px] font-semibold;
   }
 }
