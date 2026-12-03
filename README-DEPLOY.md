@@ -229,3 +229,43 @@ Run `create-bucket.ts`.
 
 **Delhivery quotes nothing** — staging tokens only quote staging rates; check
 `DELHIVERY_BASE_URL` matches the token.
+
+---
+
+## What was actually verified, and the traps found
+
+Verified on this machine, not assumed:
+
+| Step | Result |
+| --- | --- |
+| `docker compose build` | image built |
+| Five services up | postgres, redis, rustfs healthy; medusa, storefront running |
+| Backend | `/health` 200, `/app` 200 |
+| Admin user via `docker compose exec` | created |
+| Bucket + public policy | created against `rustfs:9000` |
+| `SHIP` promotion | created (?3,000 minimum, Standard only) |
+| Catalogue seed | 12 products, 4 collections |
+| Images | 12/12 in RustFS; `GET` returns 200 with identical bytes |
+| Storefront pages | `/in`, `/in/shop`, product, collection all 200 |
+| Rendered shop | 12 cards, 24 RustFS image URLs, banner reads ?3,000 |
+
+Traps that cost time, now handled:
+
+1. **Inside a container, `localhost` is the container.** The seed's default
+   backend is `localhost:9000`, so it must be given
+   `MEDUSA_BACKEND_URL=http://medusa:9000`. Same for the image verification:
+   `S3_PROBE_URL=http://rustfs:9000` lets the seed check the object while still
+   storing the public URL.
+2. **`env_file` fails the whole stack if the file is absent.** The storefront
+   keeps `.env.local`, not `.env`, so the compose file lists both with
+   `required: false`.
+3. **Host ports 5432 and 5433.** This machine already ran Postgres on 5432, so
+   the compose file publishes 5433 and 6380.
+4. **`pnpm install` from the host is the wrong platform.** The anonymous
+   `node_modules` volumes are what stop the bind mount from shadowing the
+   container's install.
+5. **Admin dev server.** Without the Vite `host`/`hmr` config, the admin page
+   loads but never connects. It is guarded to development only, because Cloud
+   builds its own admin.
+6. **Postgres rejects TLS from a container that has none.** The
+   `databaseDriverOptions` override is guarded by `NODE_ENV === "development"`.
