@@ -81,8 +81,13 @@ export function ProductCard({
         </LocalizedLink>
 
         <div className="flex flex-1 flex-col p-4">
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
-            <h3 className="min-w-0 font-display text-[19px] leading-tight text-clay-800">
+          {/*
+            The title block has a fixed height of two lines so a one-line name
+            and a two-line name put the price and the buttons on the same
+            baseline across the grid.
+          */}
+          <div className="flex min-h-[3.1rem] items-start justify-between gap-3">
+            <h3 className="line-clamp-2 min-w-0 font-display text-[19px] leading-[1.15] text-clay-800">
               <LocalizedLink
                 href={`/products/${product.handle}`}
                 countryCode={countryCode}
@@ -91,12 +96,12 @@ export function ProductCard({
                 {product.title}
               </LocalizedLink>
             </h3>
-            <p className="num shrink-0 text-[15px] font-semibold text-clay-800">
+            <p className="num shrink-0 pt-0.5 text-[15px] font-semibold text-clay-800">
               {formatMoney(product.pricePaise)}
             </p>
           </div>
 
-          <div className="mt-4 flex items-stretch gap-2">
+          <div className="mt-auto flex items-stretch gap-2 pt-4">
             {!product.inStock ? (
               <span className="flex h-10 flex-1 items-center justify-center rounded-[8px] border border-hairline-light text-[12.5px] text-clay-600">
                 Out of stock

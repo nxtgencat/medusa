@@ -651,7 +651,8 @@
     transform: translateX(0);
   }
   to {
-    transform: translateX(-50%);
+    /* Four identical passes: one quarter takes the strip to a seamless repeat. */
+    transform: translateX(-25%);
   }
 }
 
@@ -660,7 +661,7 @@
     animation: none;
   }
 
-  .hero-marquee-track > div:nth-child(2) {
+  .hero-marquee-track > div:nth-child(n + 2) {
     display: none;
   }
 }

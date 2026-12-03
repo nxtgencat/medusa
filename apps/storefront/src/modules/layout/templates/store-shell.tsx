@@ -12,6 +12,18 @@ import { Header } from "@modules/layout/components/header"
 import { SearchModal } from "@modules/layout/components/search-modal"
 
 /**
+ * A key that changes whenever the server's snapshot differs in any way a
+ * customer can see. Keying on id and count alone kept a stale provider mounted
+ * when a line was swapped for another of equal quantity.
+ */
+function snapshotKey(snapshot: CartSnapshot): string {
+  const lines = snapshot.lines
+    .map((line) => `${line.id}:${line.quantity}:${line.unitPaise}`)
+    .join(",")
+  return `${snapshot.id ?? "empty"}|${snapshot.count}|${snapshot.subtotalPaise}|${lines}`
+}
+
+/**
  * The store shell, and the one owner of the cart on the client.
  *
  * It wraps the header, the drawer, the page and the footer, because the page
@@ -45,7 +57,7 @@ export function StoreShell({
     <CartProvider
       initial={initial}
       freeDeliveryPaise={freeDeliveryPaise}
-      key={`${initial.id ?? "empty"}-${initial.count}`}
+      key={snapshotKey(initial)}
     >
       {offerText && offerShortText ? (
         <AnnouncementBar
@@ -71,7 +83,7 @@ export function StoreShell({
  * refresh leaves the last good snapshot alone.
  */
 function ServerSnapshotSync() {
-  const { replace, pending } = useCart()
+  const { adoptRead, readTicket, pending } = useCart()
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
@@ -83,13 +95,16 @@ function ServerSnapshotSync() {
   useEffect(() => {
     if (tick === 0 || pending) return
     let cancelled = false
+    // The ticket is taken before the read, so a mutation that lands while the
+    // read is in flight wins and this reply is discarded.
+    const ticket = readTicket()
     void refreshCartSnapshot().then((next) => {
-      if (!cancelled) replace(next)
+      if (!cancelled) adoptRead(next, ticket)
     })
     return () => {
       cancelled = true
     }
-  }, [tick, pending, replace])
+  }, [tick, pending, adoptRead, readTicket])
 
   return null
 }

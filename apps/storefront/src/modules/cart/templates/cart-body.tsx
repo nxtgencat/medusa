@@ -194,7 +194,11 @@ export function CartBody({ countryCode, cart }: { countryCode: string; cart: Car
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-clay-600/80">Delivery</dt>
               <dd className="num text-clay-600/80">
-                {cart.shippingPaise > 0 ? formatMoney(cart.shippingPaise) : "At checkout"}
+                {cart.shippingPaise > 0
+                  ? formatMoney(cart.shippingPaise)
+                  : cart.lines.length > 0
+                    ? "At checkout"
+                    : "—"}
               </dd>
             </div>
           </dl>

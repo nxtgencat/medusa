@@ -14,6 +14,10 @@ type CartContextValue = {
   freeDeliveryPaise: number | null
   /** Replace the snapshot with the value a mutation returned. */
   replace: (next: CartSnapshot) => void
+  /** Adopt a snapshot from a read, unless a mutation superseded it. */
+  adoptRead: (next: CartSnapshot, readTicket: number) => void
+  /** The ticket a read must capture before it starts. */
+  readTicket: () => number
   /**
    * Run a mutation and adopt its snapshot. Only the newest issued mutation may
    * write: two fast adds can resolve in the other order, and adopting the older
@@ -54,6 +58,21 @@ export function CartProvider({
     setSnapshot(next)
   }, [])
 
+  /**
+   * Adopt a snapshot that came from a read, not a mutation. If a mutation
+   * finished after this read started, the read is already stale and is dropped.
+   */
+  const adoptRead = useCallback((next: CartSnapshot, readTicket: number) => {
+    if (readTicket >= applied.current) {
+      issued.current += 1
+      applied.current = issued.current
+      setSnapshot(next)
+    }
+  }, [])
+
+  /** The ticket a read should carry, taken before it starts. */
+  const readTicket = useCallback(() => issued.current, [])
+
   const run = useCallback(async (mutation: () => Promise<CartSnapshot>) => {
     issued.current += 1
     const ticket = issued.current
@@ -84,9 +103,20 @@ export function CartProvider({
       setDrawerOpen,
       freeDeliveryPaise,
       replace,
+      adoptRead,
+      readTicket,
       run,
     }),
-    [snapshot, pending, drawerOpen, freeDeliveryPaise, replace, run]
+    [
+      snapshot,
+      pending,
+      drawerOpen,
+      freeDeliveryPaise,
+      replace,
+      adoptRead,
+      readTicket,
+      run,
+    ]
   )
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>

@@ -144,8 +144,14 @@ function OrderSummary({
           ) : null}
           <SummaryRow
             label="Delivery"
-            value={shipping > 0 ? formatMoney(shipping) : "At next step"}
-            muted={shipping === 0}
+            value={
+              shipping > 0
+                ? formatMoney(shipping)
+                : method
+                  ? "Free"
+                  : "At next step"
+            }
+            muted={shipping === 0 && !method}
           />
         </dl>
 

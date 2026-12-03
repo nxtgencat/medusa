@@ -206,17 +206,25 @@ export function Hero({
       {marquee.length > 0 ? (
         <div className="hero-marquee border-t border-white/15 py-3.5" aria-hidden="true">
           <div className="hero-marquee-track">
-            {[0, 1].map((pass) => (
+            {[0, 1, 2, 3].map((pass) => (
               <div key={pass} className="flex shrink-0 items-center">
                 {marquee.map((item) => (
                   <span
                     key={`${pass}-${item.label}`}
                     className="flex items-center whitespace-nowrap"
                   >
-                    <span className="px-5 font-display text-[17px] italic text-gold-300/85">
+                    <span
+                      className="px-5 font-display text-[17px] italic"
+                      style={{ color: "color-mix(in srgb, var(--color-gold-300) 88%, transparent)" }}
+                    >
                       {item.label}
                     </span>
-                    <span className="text-[11px] text-gold-300/50">&#10022;</span>
+                    <span
+                      className="text-[11px]"
+                      style={{ color: "color-mix(in srgb, var(--color-gold-300) 45%, transparent)" }}
+                    >
+                      &#10022;
+                    </span>
                   </span>
                 ))}
               </div>

@@ -1,5 +1,8 @@
 import { MedusaContainer } from "@medusajs/framework/types"
-import { Modules } from "@medusajs/framework/utils"
+import {
+  ContainerRegistrationKeys,
+  Modules,
+} from "@medusajs/framework/utils"
 
 /**
  * The free-shipping offer, exactly as the store announces it.
@@ -25,12 +28,29 @@ export default async function installFreeShipping({
 }) {
   const logger = container.resolve("logger")
   const promotionService = container.resolve(Modules.PROMOTION)
+  const query = container.resolve(ContainerRegistrationKeys.QUERY)
 
   const existing = await promotionService.listPromotions({ code: CODE }, { take: 1 })
 
   if (existing.length > 0) {
     logger.info(`promotion "${CODE}" already exists`)
     return
+  }
+
+  // The copy promises standard delivery, so the discount is scoped to the
+  // standard shipping option type. Without this it also makes express free,
+  // which is a different (and more expensive) promise.
+  const { data: standardTypes } = await query.graph({
+    entity: "shipping_option_type",
+    fields: ["id", "label"],
+    filters: { label: "Standard" },
+  })
+  const standardTypeId = (standardTypes?.[0] as { id?: string } | undefined)?.id
+
+  if (!standardTypeId) {
+    throw new Error(
+      "No shipping option type labelled Standard; create it before installing the offer"
+    )
   }
 
   const created = await promotionService.createPromotions({
@@ -44,6 +64,13 @@ export default async function installFreeShipping({
       allocation: "across",
       value: 100,
       description: "Free standard delivery on orders over ₹12,000.",
+      target_rules: [
+        {
+          attribute: "shipping_methods.shipping_option.shipping_option_type_id",
+          operator: "eq",
+          values: [standardTypeId],
+        },
+      ],
     },
     rules: [{ attribute: "item_subtotal", operator: "gte", values: [THRESHOLD_RUPEES] }],
   } as never)
