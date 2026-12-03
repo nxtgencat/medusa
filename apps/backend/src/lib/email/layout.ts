@@ -151,7 +151,17 @@ export type RenderedEmail = {
 
 /** Renders both the HTML and the plain-text version from the same blocks. */
 export function renderEmail(input: EmailLayoutInput): RenderedEmail {
-  const storeName = input.storeName ?? "Medusa Store"
+  /*
+   * The store's own name, not the framework's.
+   *
+   * The default used to be "Medusa Store", and no caller ever passed a name, so
+   * every message a customer received was headed by the starter template's
+   * brand. The fallback now reads the store identity the rest of the backend
+   * uses, so a deployment that sets STORE_NAME never sees it and a fresh
+   * install still renders something truthful.
+   */
+  const storeName =
+    input.storeName ?? process.env.STORE_NAME?.trim() ?? "Srishti Artlier"
   const footer =
     input.footer ??
     "You are receiving this because you placed an order with us."
