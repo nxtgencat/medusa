@@ -65,6 +65,34 @@ test.describe("cart parity", () => {
   })
 })
 
+test.describe("sticky header", () => {
+  const routes = [
+    "/in",
+    "/in/shop",
+    "/in/products/nataraja",
+    "/in/collections/lord-shiva",
+    "/in/cart",
+    "/in/account",
+    "/in/shipping",
+  ]
+
+  for (const route of routes) {
+    test(`the header stays at the top on ${route}`, async ({ page }) => {
+      await page.goto(route)
+      const header = page.getByRole("banner")
+      await expect(header).toBeVisible()
+
+      await page.mouse.wheel(0, 1400)
+      await page.waitForTimeout(400)
+
+      await expect(header).toHaveCSS("position", "sticky")
+      const box = await header.boundingBox()
+      expect(box).not.toBeNull()
+      expect(Math.round(box!.y)).toBe(0)
+    })
+  }
+})
+
 test.describe("delivery availability", () => {
   test("an embargoed PIN is named, with the courier", async ({ page }) => {
     await openFirstProduct(page)

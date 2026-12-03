@@ -41,7 +41,7 @@ export function Header({
 
   return (
     <header
-      className="relative z-40 border-b border-hairline-light bg-white"
+      className="sticky top-0 z-40 border-b border-hairline-light bg-white"
       onMouseLeave={() => setMegaOpen(false)}
     >
       <div className="container-page">

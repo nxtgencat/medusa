@@ -85,6 +85,8 @@
     -webkit-text-size-adjust: 100%;
     background: var(--color-landing);
     overflow-x: clip;
+    /* The header is sticky, so an in-page anchor must not land underneath it. */
+    scroll-padding-top: 5rem;
   }
 
   body {
