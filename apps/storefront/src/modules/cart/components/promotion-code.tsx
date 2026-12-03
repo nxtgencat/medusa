@@ -13,6 +13,12 @@ export type AppliedPromotion = {
   code: string | null
   /** True when Medusa applied it without a code being entered. */
   automatic: boolean
+  /**
+   * True when the promotion qualifies but its discount is not in the cart yet.
+   * A shipping promotion needs a chosen shipping method to produce its
+   * adjustment, so before that step the summary must say "at delivery".
+   */
+  pending?: boolean
 }
 
 /**
@@ -20,8 +26,12 @@ export type AppliedPromotion = {
  *
  * Medusa applies two kinds of promotion: ones the customer enters by code, and
  * automatic ones that `computeActions` includes for every eligible cart even
- * when no code is sent. That is why a discount can be present with the field
- * empty, and why the field only ever adds or removes the codes it was given.
+ * when no code is sent. Both are named here, because a discount a customer
+ * cannot identify is a discount they cannot trust.
+ *
+ * Only the manual ones get a remove control. An automatic promotion belongs to
+ * the store's pricing rules, not to the cart, so `applyPromotions` cannot
+ * remove it — and a button that silently did nothing would be worse than none.
  */
 export function PromotionCode({
   applied,
@@ -32,7 +42,10 @@ export function PromotionCode({
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [pending, startTransition] = useTransition()
 
-  const manualCodes = applied.filter((promotion) => promotion.code && !promotion.automatic)
+  // One chip per promotion, keyed by its code; a code with no value is skipped.
+  const named = applied.filter(
+    (promotion): promotion is AppliedPromotion & { code: string } => Boolean(promotion.code)
+  )
 
   const apply = () => {
     startTransition(async () => {
@@ -45,7 +58,7 @@ export function PromotionCode({
   const remove = (code: string) => {
     startTransition(async () => {
       await clearCoupon(code)
-      setMessage({ ok: true, text: "Coupon removed." })
+      setMessage({ ok: true, text: `${code} removed.` })
     })
   }
 
@@ -98,30 +111,44 @@ export function PromotionCode({
         {message?.text ?? ""}
       </p>
 
-      {manualCodes.length > 0 ? (
-        <ul className="mt-1 flex flex-wrap gap-1.5">
-          {manualCodes.map((promotion) => (
+      {named.length > 0 ? (
+        <ul className="mt-1 flex flex-wrap gap-1.5" data-testid="applied-promotions">
+          {named.map((promotion) => (
             <li key={promotion.code}>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-kumkum-500/30 bg-kumkum-500/5 py-0.5 pl-2.5 pr-1 text-[12px] text-kumkum-500">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border py-0.5 text-[12px]",
+                  promotion.automatic
+                    ? "border-hairline-light bg-sandal-50 pl-2.5 pr-2.5 text-clay-600"
+                    : "border-kumkum-500/30 bg-kumkum-500/5 pl-2.5 pr-1 text-kumkum-500"
+                )}
+                data-testid="applied-promotion"
+              >
                 {promotion.code}
-                <button
-                  type="button"
-                  onClick={() => remove(promotion.code!)}
-                  disabled={pending}
-                  aria-label={`Remove promotion ${promotion.code}`}
-                  className="grid size-4 place-items-center rounded-full transition-colors hover:bg-kumkum-500/15"
-                >
-                  <X size={11} strokeWidth={2} />
-                </button>
+                {promotion.automatic ? (
+                  <span className="text-[10.5px] uppercase tracking-[0.06em] text-clay-600/70">
+                    {promotion.pending ? "at delivery" : "auto"}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => remove(promotion.code)}
+                    disabled={pending}
+                    aria-label={`Remove promotion ${promotion.code}`}
+                    className="grid size-4 place-items-center rounded-full transition-colors hover:bg-kumkum-500/15"
+                  >
+                    <X size={11} strokeWidth={2} />
+                  </button>
+                )}
               </span>
             </li>
           ))}
         </ul>
       ) : null}
 
-      {applied.some((promotion) => promotion.automatic) ? (
+      {named.some((promotion) => promotion.automatic) ? (
         <p className="mt-2 text-[12px] leading-snug text-clay-600">
-          A store promotion is applied automatically.
+          Store promotions apply automatically and cannot be removed.
         </p>
       ) : null}
     </div>

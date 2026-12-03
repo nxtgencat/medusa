@@ -56,17 +56,45 @@ const requireEnv = (name: string, value: string | undefined): string => {
 const waitForBackend = async (timeoutMs = 180_000) => {
   const started = Date.now()
   while (Date.now() - started < timeoutMs) {
-    try {
-      const response = await fetch(`${BACKEND_URL}/health`)
-      if (response.ok) return
-    } catch {
-      // Not up yet.
-    }
+    if (await isBackendUp()) return
     await new Promise((resolve) => setTimeout(resolve, 2000))
   }
   throw new Error(
     `The backend did not become healthy at ${BACKEND_URL} within ${timeoutMs / 1000}s`
   )
+}
+
+const isBackendUp = async (): Promise<boolean> => {
+  try {
+    const response = await fetch(`${BACKEND_URL}/health`)
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+/** Stop whatever is serving the backend port, on any OS. */
+const stopAnyBackend = async () => {
+  try {
+    if (process.platform === "win32") {
+      const out = execFileSync("netstat", ["-ano"], { encoding: "utf8" })
+      const pids = new Set<string>()
+      for (const line of out.split("\n")) {
+        if (!/:9000\s/.test(line) || !/LISTEN/i.test(line)) continue
+        const parts = line.trim().split(/\s+/)
+        const pid = parts[parts.length - 1]
+        if (pid && pid !== "0") pids.add(pid)
+      }
+      for (const pid of pids) {
+        execFileSync("taskkill", ["/pid", pid, "/T", "/F"], { stdio: "ignore" })
+      }
+    } else {
+      execFileSync("sh", ["-c", "lsof -ti :9000 | xargs -r kill -9"], { stdio: "ignore" })
+    }
+  } catch {
+    // Nothing to stop.
+  }
+  await new Promise((resolve) => setTimeout(resolve, 3000))
 }
 
 /** The backend this script starts, so it can stop it again. */
@@ -88,6 +116,13 @@ async function main() {
   const password = requireEnv("MEDUSA_ADMIN_PASSWORD", PASSWORD)
 
   console.log("1/9 Dropping the public schema")
+  // A dev server holding pooled connections and prepared statements makes a
+  // schema drop fail. Anything already on the port is stopped first; the
+  // script starts its own copy for the steps that need the Admin API.
+  if (await isBackendUp()) {
+    console.log("    stopping the backend already on the port")
+    await stopAnyBackend()
+  }
   psql("drop schema public cascade; create schema public;")
 
   console.log("2/9 Running migrations")
@@ -169,6 +204,8 @@ async function main() {
   run("pnpm", ["run", "seed:catalogue"], STOREFRONT)
 
   console.log("9/9 Verifying")
+  // The verification talks to the Admin API, so it must run before the backend
+  // this script started is stopped in the cleanup below.
   const productsResponse = await fetch(
     `${BACKEND_URL}/admin/products?limit=100&fields=handle,thumbnail`,
     { headers: auth }
@@ -217,7 +254,12 @@ const stopBackend = () => {
 }
 
 main()
-  .then(stopBackend)
+  .then(() => {
+    console.log(
+      "The backend this script started has been stopped. Start it again with: pnpm run dev (in apps/backend)"
+    )
+    stopBackend()
+  })
   .catch((error) => {
     stopBackend()
     console.error(error instanceof Error ? error.message : error)

@@ -2,9 +2,10 @@ import { HttpTypes } from "@medusajs/types"
 
 import { brand, formatMoney } from "@lib/brand"
 import type { StorePayment } from "@lib/data/cashfree"
+import type { StoreOffer } from "@lib/data/offers"
 
 import { CheckoutForm } from "@modules/checkout/components/checkout-form"
-import { PromotionCode } from "@modules/cart/components/promotion-code"
+import { PromotionCode, type AppliedPromotion } from "@modules/cart/components/promotion-code"
 import { LocalizedLink } from "@modules/design/localized-link"
 
 /**
@@ -20,6 +21,7 @@ export default function CheckoutView({
   paymentMethods,
   step,
   payment,
+  offer,
 }: {
   cart: HttpTypes.StoreCart
   customer: HttpTypes.StoreCustomer | null
@@ -28,6 +30,7 @@ export default function CheckoutView({
   paymentMethods: { id: string }[]
   step: string
   payment: StorePayment
+  offer: StoreOffer | null
 }) {
   const itemCount = (cart.items ?? []).reduce((total, item) => total + item.quantity, 0)
 
@@ -58,7 +61,7 @@ export default function CheckoutView({
         </div>
       </div>
 
-      <OrderSummary cart={cart} countryCode={countryCode} />
+      <OrderSummary cart={cart} countryCode={countryCode} offer={offer} />
     </div>
   )
 }
@@ -83,9 +86,11 @@ function SummaryRow({
 function OrderSummary({
   cart,
   countryCode,
+  offer,
 }: {
   cart: HttpTypes.StoreCart
   countryCode: string
+  offer: StoreOffer | null
 }) {
   const discount = Math.round((cart.discount_total ?? 0) * 100)
   const shipping = Math.round((cart.shipping_total ?? 0) * 100)
@@ -96,9 +101,34 @@ function OrderSummary({
     code: promotion.code ?? null,
     automatic: Boolean((promotion as { is_automatic?: boolean }).is_automatic),
   }))
-  const manualCode = promotions.find(
-    (promotion) => promotion.code && !promotion.automatic
-  )?.code
+  // Every manual code that contributed, not just the first: a stacked cart has
+  // more than one, and naming one would misreport where the discount came from.
+  const manualCodes = promotions
+    .filter((promotion) => promotion.code && !promotion.automatic)
+    .map((promotion) => promotion.code)
+
+  /*
+   * An automatic shipping promotion only appears in `cart.promotions` once its
+   * adjustment exists, and a shipping adjustment needs a chosen shipping
+   * method. Until then the customer would see a free-delivery promise in the
+   * banner and no sign of it in the summary, so it is named from the threshold
+   * it is about to meet.
+   */
+  const qualifiesForFreeDelivery =
+    offer?.thresholdPaise != null &&
+    subtotal >= offer.thresholdPaise &&
+    !promotions.some((promotion) => promotion.code === offer.code)
+
+  const applied = qualifiesForFreeDelivery && offer?.code
+    ? [
+        ...promotions,
+        {
+          code: offer.code,
+          automatic: true,
+          pending: !method,
+        } as AppliedPromotion & { pending?: boolean },
+      ]
+    : promotions
 
   return (
     <aside className="lg:sticky lg:top-6 lg:h-fit">
@@ -135,7 +165,7 @@ function OrderSummary({
           {discount > 0 ? (
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-kumkum-500">
-                Discount{manualCode ? ` (${manualCode})` : ""}
+                Discount{manualCodes.length ? ` (${manualCodes.join(", ")})` : ""}
               </dt>
               <dd className="num text-kumkum-500" data-testid="cart-discount">
                 −{formatMoney(discount)}
@@ -174,7 +204,7 @@ function OrderSummary({
           </p>
         ) : null}
 
-        <PromotionCode applied={promotions} />
+        <PromotionCode applied={applied} />
 
         <LocalizedLink
           href="/cart"

@@ -5,6 +5,7 @@ import { retrieveCart } from "@lib/data/cart"
 import { retrievePaymentState } from "@lib/data/cashfree"
 import { retrieveCustomer } from "@lib/data/customer"
 import { listCartShippingMethods } from "@lib/data/fulfillment"
+import { freeShippingOffer } from "@lib/data/offers"
 import { listCartPaymentMethods } from "@lib/data/payment"
 
 import CheckoutLayoutView from "@modules/checkout/templates/checkout-view"
@@ -29,11 +30,12 @@ export default async function CheckoutPage(props: Props) {
   const cart = await retrieveCart()
   if (!cart) notFound()
 
-  const [customer, shippingMethods, paymentMethods, payment] = await Promise.all([
+  const [customer, shippingMethods, paymentMethods, payment, offer] = await Promise.all([
     retrieveCustomer(),
     listCartShippingMethods(cart.id),
     listCartPaymentMethods(cart.region?.id ?? ""),
     retrievePaymentState(cart.id),
+    freeShippingOffer(),
   ])
 
   return (
@@ -46,6 +48,7 @@ export default async function CheckoutPage(props: Props) {
         paymentMethods={paymentMethods ?? []}
         step={searchParams.step ?? ""}
         payment={payment}
+        offer={offer}
       />
     </PaymentWrapper>
   )
