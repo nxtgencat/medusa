@@ -46,3 +46,6 @@ Task 8: Ruling: the reset script must start the backend itself, because reading 
 Task 8: complete (reset runnable in one command; 12 products, 4 collections, 0 carts, 0 customers, 1 promotion, 12/12 RustFS)
 Task 8b: complete (apparel removed from initial-data-seed; db:migrate creates no products)
 Task 8: Ruling: the publishable key is read from the database, not the Admin API, so no server must be running mid-reset; medusa exec steps run before the dev server boots because they rewrite .medusa and the watcher restarts on it. Cost if wrong: none, verified by a full second run.
+Task 9: complete (card matches reference: pill badge, title+price row, full-width kumkum Add, square arrow, no heart)
+Task 10: complete (hero matches reference: two columns, ring, overlapping plate, 01/09 counter, dash pagination, deity marquee)
+Task 9/10: Ruling: the seed now verifies the uploaded URL returns 200 before creating the product, because a bucket without a public-read policy stores bytes and answers AccessDenied; and the storage-failure test stops the real RustFS container rather than pointing an env var at a closed port, since the seed uploads through the backend. Cost if wrong: a slow seed (one HEAD per image).

@@ -25,12 +25,19 @@ export default async function Home({ countryCode }: { countryCode: string }) {
     title: product.title,
     handle: product.handle ?? "",
     image: product.thumbnail ?? null,
+    realm: product.collection?.title ?? undefined,
   }))
   const featured = products.filter((product) => productMeta(product).featured).slice(0, 4)
+  // The marquee is the catalogue's own collection names, so it never advertises
+  // a realm the store does not have.
+  const marquee = (collectionsResponse.collections ?? []).map((collection) => ({
+    label: collection.title,
+    href: `/collections/${collection.handle}`,
+  }))
 
   return (
     <>
-      <Hero countryCode={countryCode} products={heroProducts} />
+      <Hero countryCode={countryCode} products={heroProducts} marquee={marquee} />
       <Sanctums
         countryCode={countryCode}
         collections={collectionsResponse.collections ?? []}

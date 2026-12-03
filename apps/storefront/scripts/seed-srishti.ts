@@ -473,6 +473,17 @@ const uploadImage = async (absolutePath: string, handle: string): Promise<string
     throw new Error(`Image upload for ${handle} returned no URL`)
   }
 
+  // An upload can succeed and the object still be unreadable: a bucket without
+  // a public-read policy stores the bytes and answers AccessDenied. Checking
+  // the URL here is the only way to know the storefront can show the picture.
+  const check = await fetch(url, { method: "GET" })
+  if (!check.ok) {
+    throw new Error(
+      `Uploaded image for ${handle} is not readable (HTTP ${check.status}). ` +
+        "Give the bucket a public-read policy."
+    )
+  }
+
   return url
 }
 

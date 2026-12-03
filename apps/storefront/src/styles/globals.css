@@ -626,3 +626,41 @@
     -webkit-appearance: none;
   }
 }
+
+/*
+ * The hero's deity marquee. Two identical passes sit side by side and the pair
+ * slides exactly one pass-width, so the loop has no seam. It pauses on hover
+ * and stops entirely for reduced motion, where one pass is simply visible.
+ */
+.hero-marquee {
+  overflow: hidden;
+}
+
+.hero-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: hero-marquee-scroll 42s linear infinite;
+}
+
+.hero-marquee:hover .hero-marquee-track {
+  animation-play-state: paused;
+}
+
+@keyframes hero-marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-marquee-track {
+    animation: none;
+  }
+
+  .hero-marquee-track > div:nth-child(2) {
+    display: none;
+  }
+}
