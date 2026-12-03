@@ -119,6 +119,17 @@ export async function chooseManualPayment(page: Page) {
   })
 }
 
+/** Choose the online gateway, which is the path a prepaid customer takes. */
+export async function chooseOnlinePayment(page: Page) {
+  const online = page.getByRole("radio", { name: /upi, cards/i })
+  await expect(online).toBeVisible({ timeout: 30_000 })
+  await online.click()
+  const submit = page.getByTestId("submit-payment-button")
+  await expect(submit).toBeEnabled({ timeout: 30_000 })
+  await submit.click()
+  await expect(page).toHaveURL(/step=review/, { timeout: 30_000 })
+}
+
 /** Provider-agnostic order placement. */
 export async function placeOrder(page: Page) {
   const button = page.getByTestId("submit-order-button")

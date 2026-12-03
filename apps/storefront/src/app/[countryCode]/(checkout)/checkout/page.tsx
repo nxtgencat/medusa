@@ -2,6 +2,7 @@ import { Metadata } from "next"
 import { notFound } from "next/navigation"
 
 import { retrieveCart } from "@lib/data/cart"
+import { retrievePaymentState, type StorePayment } from "@lib/data/cashfree"
 import { retrieveCustomer } from "@lib/data/customer"
 import { listCartShippingMethods } from "@lib/data/fulfillment"
 import { listCartPaymentMethods } from "@lib/data/payment"
@@ -28,10 +29,11 @@ export default async function CheckoutPage(props: Props) {
   const cart = await retrieveCart()
   if (!cart) notFound()
 
-  const [customer, shippingMethods, paymentMethods] = await Promise.all([
+  const [customer, shippingMethods, paymentMethods, payment] = await Promise.all([
     retrieveCustomer(),
     listCartShippingMethods(cart.id),
     listCartPaymentMethods(cart.region?.id ?? ""),
+    retrievePaymentState(cart.id),
   ])
 
   return (
@@ -43,6 +45,7 @@ export default async function CheckoutPage(props: Props) {
         shippingMethods={shippingMethods ?? []}
         paymentMethods={paymentMethods ?? []}
         step={searchParams.step ?? ""}
+        payment={payment}
       />
     </PaymentWrapper>
   )

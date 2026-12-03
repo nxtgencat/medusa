@@ -1,6 +1,16 @@
 import { expect, test } from "@playwright/test"
 
-import { addCurrentProductToCart, cartBadgeCount, openFirstProduct } from "./helpers"
+import {
+  addCurrentProductToCart,
+  cartBadgeCount,
+  chooseDelivery,
+  chooseOnlinePayment,
+  fillAddress,
+  goToCheckout,
+  openFirstProduct,
+  submitAddress,
+  uniqueEmail,
+} from "./helpers"
 
 /**
  * The cart has one source of truth. These tests exist because the header badge
@@ -52,5 +62,27 @@ test.describe("cart parity", () => {
     await openFirstProduct(page)
     await addCurrentProductToCart(page)
     await expect(page.locator("[data-sonner-toast]")).toHaveCount(0)
+  })
+})
+
+test.describe("checkout payment", () => {
+  test("a prepaid review offers exactly one pay button", async ({ page }) => {
+    await openFirstProduct(page)
+    await addCurrentProductToCart(page)
+
+    // Close the drawer so the checkout links are clickable.
+    await page.keyboard.press("Escape")
+    await expect(page.getByTestId("cart-drawer")).toBeHidden()
+
+    await goToCheckout(page)
+    await fillAddress(page, uniqueEmail())
+    await submitAddress(page)
+    await chooseDelivery(page)
+    await chooseOnlinePayment(page)
+
+    const pay = page.getByRole("button", { name: /pay and place order/i })
+    await expect(pay).toBeVisible({ timeout: 30_000 })
+    await expect(pay).toHaveCount(1)
+    await expect(pay).toBeEnabled()
   })
 })

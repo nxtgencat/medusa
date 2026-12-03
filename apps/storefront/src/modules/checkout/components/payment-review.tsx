@@ -5,23 +5,32 @@ import { AlertCircle } from "lucide-react"
 import { useParams } from "next/navigation"
 
 import { brand, formatMoney } from "@lib/brand"
+import type { StorePayment } from "@lib/data/cashfree"
 
 import PaymentButton from "@modules/checkout/components/payment-button"
 
 import { PaymentState } from "./payment-state"
-import { isCashfree } from "@lib/constants"
 
 /**
  * The review step: what the customer is about to buy, then the one real place
- * order action. The button is the starter's provider-agnostic one, so Cashfree,
- * Stripe, Adyen and cash on delivery all keep their own completion path.
+ * order action.
+ *
+ * The status panel and the button are two layers, never alternatives. The
+ * button used to be replaced by the status panel for prepaid providers, and the
+ * panel renders nothing until a payment exists, so a fresh Cashfree review had
+ * no way to pay at all.
+ *
+ * A pending payment is the one state with no button: the money may already have
+ * moved, and offering a second attempt is how a customer pays twice.
  */
 export function PaymentReview({
   cart,
   ready,
+  payment,
 }: {
   cart: HttpTypes.StoreCart
   ready: boolean
+  payment: StorePayment
 }) {
   const { countryCode } = useParams<{ countryCode: string }>()
   const session = cart.payment_collection?.payment_sessions?.find(
@@ -29,7 +38,9 @@ export function PaymentReview({
   )
   const address = cart.shipping_address
   const method = cart.shipping_methods?.[0]
+  // The provider decides the label; only the server decides the state.
   const isCod = session?.provider_id === "pp_system_default"
+  const pending = payment.state === "pending"
 
   return (
     <div>
@@ -69,10 +80,13 @@ export function PaymentReview({
         </p>
       ) : null}
 
-      <div className="mt-5">
-        {isCashfree(session?.provider_id) ? (
-          <PaymentState cartId={cart.id} countryCode={countryCode ?? "in"} />
-        ) : (
+      <div className="mt-5 flex flex-col gap-4">
+        <PaymentState
+          cartId={cart.id}
+          countryCode={countryCode ?? "in"}
+          initial={payment}
+        />
+        {pending ? null : (
           <PaymentButton cart={cart} data-testid="submit-order-button" />
         )}
       </div>

@@ -1,6 +1,7 @@
 import { HttpTypes } from "@medusajs/types"
 
 import { brand, formatMoney } from "@lib/brand"
+import type { StorePayment } from "@lib/data/cashfree"
 
 import { CheckoutForm } from "@modules/checkout/components/checkout-form"
 import { PromotionCode } from "@modules/cart/components/promotion-code"
@@ -18,6 +19,7 @@ export default function CheckoutView({
   shippingMethods,
   paymentMethods,
   step,
+  payment,
 }: {
   cart: HttpTypes.StoreCart
   customer: HttpTypes.StoreCustomer | null
@@ -25,6 +27,7 @@ export default function CheckoutView({
   shippingMethods: HttpTypes.StoreCartShippingOption[]
   paymentMethods: { id: string }[]
   step: string
+  payment: StorePayment
 }) {
   const itemCount = (cart.items ?? []).reduce((total, item) => total + item.quantity, 0)
 
@@ -50,6 +53,7 @@ export default function CheckoutView({
             shippingMethods={shippingMethods}
             paymentMethods={paymentMethods}
             step={step}
+            payment={payment}
           />
         </div>
       </div>

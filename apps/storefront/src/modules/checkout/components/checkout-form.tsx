@@ -6,6 +6,7 @@ import { useParams, usePathname, useRouter, useSearchParams } from "next/navigat
 import { useActionState, useState } from "react"
 
 import { initiatePaymentSession } from "@lib/data/cart"
+import type { StorePayment } from "@lib/data/cashfree"
 import { getPaymentInfo, isCashfree, isStripeLike, paymentDescription } from "@lib/constants"
 import { cn } from "@lib/design/cn"
 
@@ -29,12 +30,14 @@ export function CheckoutForm({
   shippingMethods,
   paymentMethods,
   step,
+  payment,
 }: {
   cart: HttpTypes.StoreCart
   customer: HttpTypes.StoreCustomer | null
   shippingMethods: HttpTypes.StoreCartShippingOption[]
   paymentMethods: { id: string }[]
   step: string
+  payment: StorePayment
 }) {
   const searchParams = useSearchParams()
   const router = useRouter()
@@ -244,7 +247,7 @@ export function CheckoutForm({
 
       {step === "review" ? (
         <div className="border-b border-hairline-light py-5">
-          <PaymentReview cart={cart} ready={paymentReady} />
+          <PaymentReview cart={cart} ready={paymentReady} payment={payment} />
         </div>
       ) : null}
 
