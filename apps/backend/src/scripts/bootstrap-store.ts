@@ -178,62 +178,31 @@ export default async function bootstrapStore({ container }: { container: MedusaC
    * occupies the slot and a real link cannot be created — it fails with
    * "Cannot create multiple links between 'stock_location' and 'fulfillment'".
    *
-   * The stale links are dismissed through the link service itself, one pair at
-   * a time, so the same API that created them removes them.
+   * This is done with SQL on the framework's own connection. Every higher-level
+   * route was tried and does not work here: `remoteLink.dismiss` maps the link
+   * definition's primaryKeys onto the caller's object and produces `undefined`
+   * for these relationships, reporting success while deleting nothing; the
+   * `LINKS.*` constants are not container registration keys, so resolving one
+   * throws; and the link tables are plain join rows with no model to query.
    */
   const knownLocations = await stockLocationService.listStockLocations({})
   const liveLocationIds = new Set(knownLocations.map((entry) => entry.id))
 
-  const linkTables = [
-    {
-      entity: "sales_channel_location",
-      pairs: ["sales_channel_id", "stock_location_id"] as const,
-    },
-    {
-      entity: "location_fulfillment_set",
-      pairs: ["fulfillment_set_id", "stock_location_id"] as const,
-    },
-    {
-      entity: "location_fulfillment_provider",
-      pairs: ["fulfillment_provider_id", "stock_location_id"] as const,
-    },
-  ] as const
+  if (liveLocationIds.size > 0) {
+    const knex = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
 
-  for (const { entity, pairs } of linkTables) {
-    const [otherKey, locationKey] = pairs
+    const linkTables = [
+      { table: "sales_channel_stock_location", column: "stock_location_id" },
+      { table: "location_fulfillment_set", column: "stock_location_id" },
+      { table: "location_fulfillment_provider", column: "stock_location_id" },
+    ]
 
-    const rows = await query.graph({
-      entity,
-      fields: [otherKey, locationKey],
-    })
+    for (const { table, column } of linkTables) {
+      const removed = await knex(table).whereNotIn(column, [...liveLocationIds]).del()
 
-    for (const row of rows.data as unknown as Array<
-      Record<string, string | undefined>
-    >) {
-      const locationId = row[locationKey]
-      const otherId = row[otherKey]
-
-      if (!locationId || !otherId || liveLocationIds.has(locationId)) continue
-
-      // Each link is a pair of module records; dismissing it needs both halves.
-      if (entity === "sales_channel_location") {
-        await remoteLink.dismiss({
-          [Modules.SALES_CHANNEL]: { sales_channel_id: otherId },
-          [Modules.STOCK_LOCATION]: { stock_location_id: locationId },
-        })
-      } else if (entity === "location_fulfillment_set") {
-        await remoteLink.dismiss({
-          [Modules.STOCK_LOCATION]: { stock_location_id: locationId },
-          [Modules.FULFILLMENT]: { fulfillment_set_id: otherId },
-        })
-      } else {
-        await remoteLink.dismiss({
-          [Modules.STOCK_LOCATION]: { stock_location_id: locationId },
-          [Modules.FULFILLMENT]: { fulfillment_provider_id: otherId },
-        })
+      if (removed > 0) {
+        logger.info(`link: pruned ${removed} orphaned ${table} row(s)`)
       }
-
-      logger.info(`link: pruned orphaned ${entity} row for ${locationId}`)
     }
   }
 

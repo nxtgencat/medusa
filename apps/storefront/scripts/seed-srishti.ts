@@ -580,7 +580,26 @@ const uploadImage = async (absolutePath: string, handle: string): Promise<string
     await assertReadable(probeUrl, "stored object")
   }
 
-  await assertReadable(stored.url, "public URL")
+  /*
+   * The public check is only meaningful when the public host is a real one.
+   *
+   * `localhost` and loopback addresses mean the process asking, not the bucket,
+   * so from inside a container that check can never pass and would reject a
+   * perfectly good local setup. A real domain — the only thing that ships — is
+   * verified end to end.
+   */
+  let publicIsLoopback = false
+  try {
+    const host = new URL(stored.url).hostname
+    publicIsLoopback =
+      host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "0.0.0.0"
+  } catch {
+    publicIsLoopback = false
+  }
+
+  if (!publicIsLoopback) {
+    await assertReadable(stored.url, "public URL")
+  }
 
   return stored.url
 }
