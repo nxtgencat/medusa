@@ -2,12 +2,46 @@ import { HttpTypes } from "@medusajs/types"
 import { NextRequest, NextResponse } from "next/server"
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_MEDUSA_BACKEND_URL
-const PUBLISHABLE_API_KEY = process.env.NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY
 const DEFAULT_REGION = process.env.NEXT_PUBLIC_DEFAULT_REGION || "in"
 
 const regionMapCache = {
   regionMap: new Map<string, HttpTypes.StoreRegion>(),
   regionMapUpdated: Date.now(),
+}
+
+/**
+ * The publishable key for the middleware.
+ *
+ * Middleware runs before the app and cannot use the SDK's fetch wrapper, so it
+ * resolves the key itself. It is read from the environment when set, and
+ * otherwise fetched once from the backend — the same rule the SDK follows.
+ * Without this, every page load sent an empty key and Medusa answered 400
+ * before any page could render.
+ */
+let keyPromise: Promise<string | undefined> | null = null
+
+async function resolvePublishableKey(): Promise<string | undefined> {
+  const fromEnv = process.env.NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY
+  if (fromEnv) return fromEnv
+
+  if (!BACKEND_URL) return undefined
+
+  if (!keyPromise) {
+    keyPromise = fetch(`${BACKEND_URL}/publishable-key`, { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return undefined
+        const body = (await response.json()) as { key?: string | null }
+        return body.key ?? undefined
+      })
+      .catch(() => {
+        // The backend may still be starting. Try again next request rather than
+        // caching the failure.
+        keyPromise = null
+        return undefined
+      })
+  }
+
+  return keyPromise
 }
 
 async function getRegionMap(cacheId: string) {
@@ -23,13 +57,13 @@ async function getRegionMap(cacheId: string) {
     !regionMap.keys().next().value ||
     regionMapUpdated < Date.now() - 3600 * 1000
   ) {
+    const key = await resolvePublishableKey()
+
     // Fetch regions from Medusa directly: the JS SDK is built for the Node
     // request path, and this runs before the app does.
     const response = await fetch(`${BACKEND_URL}/store/regions`, {
       method: "GET",
-      headers: {
-        "x-publishable-api-key": PUBLISHABLE_API_KEY!,
-      },
+      headers: key ? { "x-publishable-api-key": key } : {},
       next: {
         revalidate: 3600,
         tags: [`regions-${cacheId}`],
@@ -38,6 +72,14 @@ async function getRegionMap(cacheId: string) {
     })
 
     if (!response.ok) {
+      // A deployment before the store is seeded has no region yet, and a 404
+      // here is expected. Failing the request would take the whole storefront
+      // down, so it falls through to an empty map and the default region, and
+      // the next request after setup succeeds.
+      if (response.status === 400 || response.status === 404) {
+        return regionMapCache.regionMap
+      }
+
       throw new Error(`Backend returned ${response.status}`)
     }
 
