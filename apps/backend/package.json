@@ -24,6 +24,9 @@
   "dependencies": {
     "@agilo/medusa-analytics-plugin": "1.4.1",
     "@agilo/medusa-invoices-plugin": "1.0.0",
+    "@aws-sdk/client-s3": "^3.1184.0",
+    "@aws-sdk/lib-storage": "^3.1184.0",
+    "@aws-sdk/s3-request-presigner": "^3.1184.0",
     "@medusajs/admin-sdk": "2.23.1",
     "@medusajs/admin-shared": "2.23.1",
     "@medusajs/cache-inmemory": "2.23.1",

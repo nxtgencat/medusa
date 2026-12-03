@@ -156,23 +156,41 @@ module.exports = defineConfig({
           options: {},
         },
     // The invoices plugin stores each generated PDF through `Modules.FILE`.
-    // The local provider writes to a directory on disk and serves it from the
-    // backend's /static route. `upload_dir` is an env var so a deployment can
-    // point it at a persistent volume instead of the working directory: the
-    // directory must survive a redeploy or every invoice link breaks.
+    // The provider is S3-compatible storage (RustFS locally), so a deployment
+    // points the same four values at a real bucket and no code changes.
     {
       resolve: '@medusajs/medusa/file',
       options: {
-        providers: [
-          {
-            resolve: '@medusajs/medusa/file-local',
-            id: 'local',
-            options: {
-              upload_dir: process.env.FILE_UPLOAD_DIR ?? 'static',
-              backend_url: `${process.env.BACKEND_URL ?? 'http://localhost:9000'}/static`,
-            },
-          },
-        ],
+        providers: process.env.S3_ENDPOINT
+          ? [
+              {
+                resolve: '@medusajs/medusa/file-s3',
+                id: 's3',
+                options: {
+                  file_url: process.env.S3_FILE_URL,
+                  access_key_id: process.env.S3_ACCESS_KEY_ID,
+                  secret_access_key: process.env.S3_SECRET_ACCESS_KEY,
+                  region: process.env.S3_REGION ?? 'us-east-1',
+                  bucket: process.env.S3_BUCKET,
+                  endpoint: process.env.S3_ENDPOINT,
+                  // RustFS is addressed by path, not by a virtual host.
+                  additional_client_config: { forcePathStyle: true },
+                  // A fresh bucket has no canned-ACL policy; public reads are
+                  // granted by the bucket policy instead.
+                  acl: false,
+                },
+              },
+            ]
+          : [
+              {
+                resolve: '@medusajs/medusa/file-local',
+                id: 'local',
+                options: {
+                  upload_dir: process.env.FILE_UPLOAD_DIR ?? 'static',
+                  backend_url: `${process.env.BACKEND_URL ?? 'http://localhost:9000'}/static`,
+                },
+              },
+            ],
       },
     },
   ],

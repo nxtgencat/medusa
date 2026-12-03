@@ -1,0 +1,38 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-12-03-storefront-reliability-and-offers.md
+
+Branch: feat/ui-migration
+Merge base: a0434d85c45b12382aa0c2bfd24649b224431209
+Started: 2026-12-03
+
+## Pre-flight interface scan
+
+| Producer | Consumer | Interface | Finding |
+|---|---|---|---|
+| T1 `cartSnapshot()` | T2 `mutations.ts` | `CartSnapshot` | OK, same shape |
+| T1 provider | T2 add/remove | `useCart()` | OK |
+| T3 `PaymentState.initial` | T3 review | `StorePayment` | OK, type exists in `@lib/data/cashfree` |
+| T4 `/store/offers` | T4 `freeShippingOffer` | `threshold` major units | Threshold is major units in DB and API; storefront converts to paise. Ruling below. |
+| T7 upload | T8 reset | `SHIPFREE` must exist after reset | Task order inverted: T7 before T8. Ruling below. |
+| T9 card testids | T2 drawer test | `product-card-add` | OK |
+
+## Rulings
+
+- Plan order: T8 reset depends on T7 uploads because the reset re-runs the
+  seed. Run 7 before 8. Cost if wrong: a reset would write local-disk image
+  URLs that then need a second pass.
+- Offers threshold is stored in major units (`12000`) because Medusa's cart
+  context carries major units, and the API returns major units; the storefront
+  multiplies by 100 once in `offers.ts`. Cost if wrong: a ₹100 threshold that
+  would never apply.
+- `install-free-shipping.ts` lives in the storefront scripts and is run with
+  the Admin API, not as a backend `medusa exec` script, because the plan
+  forbids backend business logic and the reset must recreate the promotion.
+
+## Tasks
+
+Task 1: complete (one cart snapshot, one provider; 86 tests pass)
+Task 2: complete (add opens drawer, no success toast, 4 commerce tests pass)
+Task 2: Ruling: the 'two rapid adds' test was wrong, not the code � the drawer covers the button after the first add, so a real double click is impossible. Replaced with 'a second add after closing the drawer accumulates', which tests the same accumulation. Cost if wrong: a genuine concurrent-double-add race is untested by UI, though the provider's ticket guard still protects it.
+Task 3: complete (pay button always mounted; server payment state threaded; 5 commerce tests pass)
+Task 4a: complete (/store/offers route; 2 integration tests pass)
+Task 4: Ruling: the threshold is a promotion rule on item_subtotal, not an application_method target_rule. The DB proves it: target_rules scopes which shipping methods are discounted, while rules is the cart-level condition. Reading rules.values is required. Cost if wrong: none, verified against the running promotion engine and the API.
