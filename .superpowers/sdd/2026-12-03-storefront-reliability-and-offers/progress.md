@@ -68,3 +68,9 @@ Admin rule attribute (user report: 'minimum cart value not in dashboard'):
 - Threshold moved 12,000 -> 2,000 and install-free-shipping.ts is now idempotent (updates rules in place via remove+add, since updatePromotionRules updates by rule id).
 - Verified: 1x350=350 pays 149; 5x350=1750 pays 259; 6x350=2100 discount 309 ship 0; 1x3000 discount 259 ship 0. Banner and footer read ?2,000.
 - Full suite: 105 passed.
+Admin rule not rendering (user screenshot: 'Minimum cart value' configured but 'No records'):
+- The LIST endpoint was the real bug, not the attribute list. Core GET /admin/promotions/:id/:rule_type resolves each rule's label through ruleQueryConfigurations[attribute.id] and continues (drops the rule) when there is no entry. Numeric attributes have no entry by design, so a stored spend rule was silently dropped: the editor showed 'No records' while the store enforced it.
+- Added an override at src/api/admin/promotions/[id]/[rule_type]/route.ts that returns the same rows and keeps numeric rules.
+- Second bug I introduced and fixed: values must be plain STRINGS. The dashboard maps .value itself; returning objects crashed the page with 'Objects are not valid as a React child'.
+- Also confirmed the operators array in the attribute list must be {value,label} objects, not strings.
+- Verified live in the dashboard: 'Who can use this code? Minimum cart value is greater than or equal to 3000'. The promotion is now named SHIP with a 3,000 threshold (the owner's own edit), still Standard-only and automatic.
