@@ -1,0 +1,6 @@
+# The start scripts run inside a Linux container. Without this, Git on Windows
+# checks them out with CRLF and the container fails with
+# "exec: ./start.sh: not found".
+*.sh text eol=lf
+
+# Shell scripts are executable inside the image.

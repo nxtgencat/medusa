@@ -11,6 +11,13 @@ require('./src/workflows/lock-cart-while-payment-pending')
 const REDIS_URL = process.env.REDIS_URL
 
 /**
+ * Docker runs the database on the same network without TLS, and Postgres
+ * refuses an SSL handshake from a container that has none. This applies only
+ * to development: Cloud sets NODE_ENV=production and keeps its own TLS.
+ */
+const isDev = process.env.NODE_ENV === 'development'
+
+/**
  * Env values arrive as strings; a malformed one would otherwise reach
  * arithmetic as `NaN` and price a cart at nothing.
  */
@@ -24,6 +31,13 @@ function numberFromEnv(value: string | undefined, fallback: number): number {
 module.exports = defineConfig({
   projectConfig: {
     databaseUrl: process.env.DATABASE_URL,
+    databaseDriverOptions: isDev
+      ? {
+          ssl: false,
+          sslmode: 'disable',
+        }
+      : undefined,
+    redisUrl: REDIS_URL,
     http: {
       storeCors: process.env.STORE_CORS!,
       adminCors: process.env.ADMIN_CORS!,
@@ -204,4 +218,22 @@ module.exports = defineConfig({
       options: {},
     },
   ],
+  /**
+   * The admin's dev server runs inside the backend container, so it must listen
+   * on every interface and its hot-reload socket must be reachable through the
+   * published port. Without this the admin page loads but never connects.
+   * Production builds are unaffected.
+   */
+  admin: {
+    vite: () => ({
+      server: {
+        host: '0.0.0.0',
+        allowedHosts: ['localhost', '.localhost', '127.0.0.1'],
+        hmr: {
+          port: 5173,
+          clientPort: 5173,
+        },
+      },
+    }),
+  },
 })

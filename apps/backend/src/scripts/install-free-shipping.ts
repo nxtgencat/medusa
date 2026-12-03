@@ -16,8 +16,8 @@ import {
  * numbers here and re-running is how the offer is edited. Rule values are in
  * major currency units, matching the cart context.
  */
-const CODE = "SHIPFREE"
-const THRESHOLD_RUPEES = "2000"
+const CODE = "SHIP"
+const THRESHOLD_RUPEES = "3000"
 
 export default async function installFreeShipping({
   container,

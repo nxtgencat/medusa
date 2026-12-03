@@ -476,11 +476,20 @@ const uploadImage = async (absolutePath: string, handle: string): Promise<string
   // An upload can succeed and the object still be unreadable: a bucket without
   // a public-read policy stores the bytes and answers AccessDenied. Checking
   // the URL here is the only way to know the storefront can show the picture.
-  const check = await fetch(url, { method: "GET" })
+  //
+  // The URL is public, but this process may run inside a container where that
+  // public hostname is not reachable (localhost inside the storefront container
+  // is the storefront). S3_PROBE_URL rewrites the origin for the check only;
+  // the stored URL stays the public one.
+  const probeBase = process.env.S3_PROBE_URL
+  const probeUrl = probeBase ? url.replace(/^https?:\/\/[^/]+/, probeBase) : url
+
+  const check = await fetch(probeUrl, { method: "GET" })
   if (!check.ok) {
     throw new Error(
-      `Uploaded image for ${handle} is not readable (HTTP ${check.status}). ` +
-        "Give the bucket a public-read policy."
+      `Uploaded image for ${handle} is not readable (HTTP ${check.status}) at ${probeUrl}. ` +
+        "Give the bucket a public-read policy, or set S3_PROBE_URL to the address this " +
+        "process can reach the bucket on."
     )
   }
 
@@ -597,6 +606,8 @@ const uploadImage = async (absolutePath: string, handle: string): Promise<string
 }
 
 main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error)
+  console.error(error instanceof Error ? (error.stack ?? error.message) : error)
+  const cause = error instanceof Error ? (error as { cause?: unknown }).cause : undefined
+  if (cause) console.error("cause:", cause)
   process.exit(1)
 })

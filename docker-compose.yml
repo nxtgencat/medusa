@@ -1,19 +1,58 @@
-# Object storage for product photographs and invoice PDFs.
+# Local production-shaped stack: Postgres, Redis, object storage, Medusa and
+# the storefront.
 #
-# RustFS is S3-compatible, so Medusa's file-s3 provider talks to it unchanged
-# and a deployment can point the same environment variables at a real bucket.
+#   docker compose up --build -d
+#   docker compose logs -f medusa
 #
-#   docker compose up -d rustfs
-#   cd apps/backend && pnpm exec medusa exec ./src/scripts/create-bucket.ts
-#
-# Ports are 9100/9101 rather than RustFS's default 9000/9001 because Medusa's
-# API already owns 9000.
+# Host ports are shifted off the defaults where the machine already uses them
+# (Postgres 5432, the dev servers). Change the left side of a mapping to move
+# one; the container side stays as it is.
 services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: srishti_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: medusa-store
+      POSTGRES_USER: medusa
+      POSTGRES_PASSWORD: medusa
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medusa -d medusa-store"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - srishti_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: srishti_redis
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - srishti_network
+
+  # S3-compatible object storage for product photographs and invoice PDFs. The
+  # backend's file provider talks to it through S3_ENDPOINT; a deployment can
+  # point the same variables at a real bucket instead.
   rustfs:
     image: rustfs/rustfs:latest
-    container_name: srishti-rustfs
+    container_name: srishti_rustfs
+    restart: unless-stopped
     ports:
-      - "9100:9000" # S3 API
+      - "9100:9000" # S3 API, also the public URL photographs are served from
       - "9101:9001" # console
     environment:
       RUSTFS_VOLUMES: /data
@@ -23,18 +62,96 @@ services:
       RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:-rustfsadmin}
       RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:-rustfsadmin}
     volumes:
-      - rustfs-data:/data
+      - rustfs_data:/data
     ulimits:
       nofile:
         soft: 65535
         hard: 65535
-    restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 20s
+    networks:
+      - srishti_network
+
+  medusa:
+    build: .
+    container_name: srishti_medusa
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rustfs:
+        condition: service_started
+    ports:
+      - "9000:9000"
+      - "5173:5173" # admin dev server, kept only in development
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://medusa:medusa@postgres:5432/medusa-store
+      REDIS_URL: redis://redis:6379
+      # Object storage, reached by service name inside the network and by the
+      # published port from a browser.
+      S3_ENDPOINT: http://rustfs:9000
+      S3_FILE_URL: http://localhost:9100/srishti-media
+      S3_REGION: us-east-1
+      S3_BUCKET: srishti-media
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-rustfsadmin}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-rustfsadmin}
+      BACKEND_URL: http://localhost:9000
+      STOREFRONT_URL: http://localhost:8000
+    env_file:
+      - path: apps/backend/.env
+        required: true
+    volumes:
+      # Bind mount the source so edits reload, but keep the container's own
+      # node_modules: pnpm workspaces symlink packages, and the host copies are
+      # the wrong platform.
+      - .:/server
+      - /server/node_modules
+      - /server/apps/backend/node_modules
+      - /server/apps/backend/.medusa
+    networks:
+      - srishti_network
+
+  storefront:
+    build: .
+    container_name: srishti_storefront
+    restart: unless-stopped
+    depends_on:
+      - medusa
+    ports:
+      - "8000:8000"
+    environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_MEDUSA_BACKEND_URL: http://medusa:9000
+    env_file:
+      # The storefront keeps its local configuration in .env.local (Next.js
+      # convention). Compose fails if a listed file is missing, so both names
+      # are listed and `required: false` lets either one be absent.
+      - path: apps/storefront/.env.local
+        required: false
+      - path: apps/storefront/.env
+        required: false
+    volumes:
+      - .:/server
+      - /server/node_modules
+      - /server/apps/backend/node_modules
+      - /server/apps/storefront/node_modules
+      - /server/apps/storefront/.next
+    entrypoint: ["./start-storefront.sh"]
+    networks:
+      - srishti_network
 
 volumes:
-  rustfs-data:
+  postgres_data:
+  redis_data:
+  rustfs_data:
+
+networks:
+  srishti_network:
+    driver: bridge
