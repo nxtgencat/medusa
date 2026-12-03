@@ -81,7 +81,7 @@ export function ProductCard({
         </LocalizedLink>
 
         <div className="flex flex-1 flex-col p-4">
-          <div className="flex items-baseline justify-between gap-3">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
             <h3 className="min-w-0 font-display text-[19px] leading-tight text-clay-800">
               <LocalizedLink
                 href={`/products/${product.handle}`}
@@ -106,10 +106,10 @@ export function ProductCard({
                 type="button"
                 onClick={() => void add()}
                 disabled={busy}
-                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-[8px] bg-kumkum-500 text-[13px] font-semibold text-white transition-colors hover:bg-kumkum-700 disabled:opacity-60"
+                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] bg-kumkum-500 px-2 text-[12.5px] font-semibold text-white transition-colors hover:bg-kumkum-700 disabled:opacity-60 sm:gap-2 sm:text-[13px]"
                 data-testid="product-card-add"
               >
-                <ShoppingBag size={14} strokeWidth={1.9} />
+                <ShoppingBag size={14} strokeWidth={1.9} className="shrink-0" />
                 Add to cart
               </button>
             )}
