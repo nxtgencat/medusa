@@ -55,6 +55,7 @@ export default async function bootstrapStore({ container }: { container: MedusaC
   const stockLocationService = container.resolve(Modules.STOCK_LOCATION)
   const apiKeyService = container.resolve(Modules.API_KEY)
   const fulfillmentService = container.resolve(Modules.FULFILLMENT)
+  const remoteLink = container.resolve(ContainerRegistrationKeys.REMOTE_LINK)
 
   // 1. Store identity. The name and address are what invoices print and what
   //    the admin header shows, so they are set before anything else.
@@ -129,6 +130,34 @@ export default async function bootstrapStore({ container }: { container: MedusaC
 
   for (const locationToRemove of stale) {
     try {
+      /*
+       * Removing the link first is required, not tidiness.
+       *
+       * A stock location and a sales channel are joined through the link
+       * module. Deleting the location deletes its row but not the link, so the
+       * channel is left pointing at a location that no longer exists. Medusa
+       * then believes the channel has no usable location and refuses every
+       * add-to-cart with "sales channel is not associated with any stock
+       * location". The link has no cascade, so it has to be removed here.
+       */
+      const links = await query.graph({
+        entity: "sales_channel_stock_location",
+        fields: ["sales_channel_id", "stock_location_id"],
+        filters: { stock_location_id: locationToRemove.id },
+      })
+
+      for (const link of links.data as Array<{
+        sales_channel_id?: string
+        stock_location_id?: string
+      }>) {
+        if (!link.sales_channel_id || !link.stock_location_id) continue
+
+        await remoteLink.dismiss({
+          [Modules.SALES_CHANNEL]: { sales_channel_id: link.sales_channel_id },
+          [Modules.STOCK_LOCATION]: { stock_location_id: link.stock_location_id },
+        })
+      }
+
       await stockLocationService.deleteStockLocations(locationToRemove.id)
       logger.info(`location: removed "${locationToRemove.name}"`)
     } catch {
@@ -138,6 +167,110 @@ export default async function bootstrapStore({ container }: { container: MedusaC
         `location: "${locationToRemove.name}" still has stock, left in place`
       )
     }
+  }
+
+  /*
+   * The channel must be linked to the location the store actually ships from.
+   * Without this link Medusa cannot resolve stock for a variant, and adding to
+   * the cart fails even though the inventory is present.
+   */
+  const allLocations = await stockLocationService.listStockLocations({})
+
+  const channelLinks = await query.graph({
+    entity: "sales_channel_stock_location",
+    fields: ["sales_channel_id", "stock_location_id"],
+    filters: { sales_channel_id: channel.id },
+  })
+
+  const linkedLocationIds = new Set(
+    (channelLinks.data as Array<{ stock_location_id?: string }>).map(
+      (link) => link.stock_location_id
+    )
+  )
+
+  if (!linkedLocationIds.has(location.id)) {
+    await remoteLink.create({
+      [Modules.SALES_CHANNEL]: { sales_channel_id: channel.id },
+      [Modules.STOCK_LOCATION]: { stock_location_id: location.id },
+    })
+    logger.info(`location: linked "${location.name}" to "${channel.name}"`)
+  }
+
+  /*
+   * Re-home the shipping setup onto the surviving location.
+   *
+   * Deleting a location does not move its fulfillment set or its provider
+   * links; they keep pointing at the row that is gone. A service zone that is
+   * reachable from no location yields no shipping option, so checkout shows an
+   * empty delivery list even though the options exist and Delhivery answers.
+   * This is what a redeploy after the Hyderabad removal used to leave behind.
+   */
+  const locationSets = await query.graph({
+    entity: "location_fulfillment_set",
+    fields: ["stock_location_id", "fulfillment_set_id"],
+  })
+
+  const setIdsLinkedHere = new Set(
+    (locationSets.data as Array<{
+      stock_location_id?: string
+      fulfillment_set_id?: string
+    }>)
+      .filter((link) => link.stock_location_id === location.id)
+      .map((link) => link.fulfillment_set_id)
+  )
+
+  const allSets = await fulfillmentService.listFulfillmentSets({})
+
+  for (const set of allSets) {
+    if (setIdsLinkedHere.has(set.id)) continue
+
+    const owners = (locationSets.data as Array<{
+      stock_location_id?: string
+      fulfillment_set_id?: string
+    }>).filter((link) => link.fulfillment_set_id === set.id)
+
+    // A set already attached to a live location is not this script's business.
+    const ownedByAnotherLiveLocation = owners.some((link) =>
+      allLocations.some((candidate) => candidate.id === link.stock_location_id)
+    )
+
+    if (owners.length > 0 && ownedByAnotherLiveLocation) continue
+
+    await remoteLink.create({
+      [Modules.STOCK_LOCATION]: { stock_location_id: location.id },
+      [Modules.FULFILLMENT]: { fulfillment_set_id: set.id },
+    })
+    logger.info(`location: attached fulfillment set "${set.name}"`)
+  }
+
+  for (const providerId of ["manual_manual", "delhivery_delhivery"]) {
+    const providerLinks = await query.graph({
+      entity: "location_fulfillment_provider",
+      fields: ["stock_location_id", "fulfillment_provider_id"],
+      filters: { stock_location_id: location.id },
+    })
+
+    const already = (providerLinks.data as Array<{
+      fulfillment_provider_id?: string
+    }>).some((link) => link.fulfillment_provider_id === providerId)
+
+    if (already) continue
+
+    const providerExists = await query
+      .graph({
+        entity: "fulfillment_provider",
+        fields: ["id"],
+        filters: { id: providerId },
+      })
+      .then((result) => result.data.length > 0)
+
+    if (!providerExists) continue
+
+    await remoteLink.create({
+      [Modules.STOCK_LOCATION]: { stock_location_id: location.id },
+      [Modules.FULFILLMENT]: { fulfillment_provider_id: providerId },
+    })
+    logger.info(`location: enabled ${providerId}`)
   }
 
   // 5. A publishable key linked to the channel, for the storefront to read the
@@ -168,7 +301,6 @@ export default async function bootstrapStore({ container }: { container: MedusaC
   )
 
   if (!alreadyLinked) {
-    const remoteLink = container.resolve("remoteLink")
     await remoteLink.create({
       [Modules.API_KEY]: { publishable_key_id: key.id },
       [Modules.SALES_CHANNEL]: { sales_channel_id: channel.id },
