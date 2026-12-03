@@ -27,4 +27,30 @@ test.describe("cart parity", () => {
       .poll(async () => cartBadgeCount(page), { timeout: 20_000 })
       .toBe(0)
   })
+
+  test("a second add after closing the drawer accumulates", async ({ page }) => {
+    await openFirstProduct(page)
+    const handle = page.url()
+    await addCurrentProductToCart(page)
+
+    // Close the drawer the way a customer does, then add the same piece again.
+    await page.keyboard.press("Escape")
+    await expect(page.getByTestId("cart-drawer")).toBeHidden()
+
+    const add = page.getByTestId("add-product-button")
+    await expect(add).toBeEnabled()
+    await add.click()
+
+    await expect
+      .poll(async () => cartBadgeCount(page), { timeout: 30_000 })
+      .toBe(2)
+    await expect(page.getByTestId("drawer-line-quantity")).toHaveText("2")
+    expect(page.url()).toBe(handle)
+  })
+
+  test("adding raises no success toast", async ({ page }) => {
+    await openFirstProduct(page)
+    await addCurrentProductToCart(page)
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0)
+  })
 })
