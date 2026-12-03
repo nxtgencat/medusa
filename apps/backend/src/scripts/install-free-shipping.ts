@@ -17,7 +17,7 @@ import {
  * major currency units, matching the cart context.
  */
 const CODE = "SHIP"
-const THRESHOLD_RUPEES = "3000"
+const THRESHOLD_RUPEES = "2000"
 
 export default async function installFreeShipping({
   container,

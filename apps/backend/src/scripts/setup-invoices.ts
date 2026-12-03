@@ -38,7 +38,7 @@ const SETTINGS = {
 export default async function setupInvoices({ container }: { container: MedusaContainer }) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
 
-  const base = process.env.BACKEND_URL ?? "http://localhost:9000"
+  const base = process.env.MEDUSA_BACKEND_URL ?? process.env.BACKEND_URL ?? "http://localhost:9000"
 
   // The plugin exposes admin-only routes, so this signs in as an admin user
   // rather than reaching into the plugin's tables: the endpoints are the
@@ -74,10 +74,19 @@ export default async function setupInvoices({ container }: { container: MedusaCo
     async (response) => (response.ok ? response.json() : null)
   )
 
+  // The route rejects read-only fields, so only the writable ones are sent back.
+  const {
+    id: _id,
+    created_at: _createdAt,
+    updated_at: _updatedAt,
+    deleted_at: _deletedAt,
+    ...writable
+  } = (current?.settings ?? {}) as Record<string, unknown>
+
   const saved = await fetch(`${base}/admin/invoice-settings`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ ...(current?.settings ?? {}), ...SETTINGS }),
+    body: JSON.stringify({ ...writable, ...SETTINGS }),
   })
 
   if (!saved.ok) {

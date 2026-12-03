@@ -135,6 +135,48 @@ services:
     networks:
       - srishti
 
+  # One-shot setup. Runs after the API is healthy, fills the store, and exits.
+  # Idempotent: a redeploy re-runs it harmlessly. `profiles` keeps it out of a
+  # plain `docker compose up` only when SETUP_ENABLED is unset; by default it
+  # runs on every deploy, so a fresh environment needs no manual step.
+  setup:
+    build:
+      context: .
+      dockerfile: Dockerfile.setup
+    depends_on:
+      medusa:
+        condition: service_healthy
+      storefront:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      MEDUSA_BACKEND_URL: http://medusa:9000
+      MEDUSA_ADMIN_EMAIL: ${MEDUSA_ADMIN_EMAIL:-admin@srishtiartlier.com}
+      MEDUSA_ADMIN_PASSWORD: ${MEDUSA_ADMIN_PASSWORD}
+      S3_INTERNAL_ENDPOINT: ${S3_INTERNAL_ENDPOINT:-}
+      STORE_PHONE: ${STORE_PHONE}
+      STORE_EMAIL: ${STORE_EMAIL}
+      STORE_GSTIN: ${STORE_GSTIN}
+      STOREFRONT_URL: ${STOREFRONT_URL}
+      BACKEND_URL: ${BACKEND_URL}
+      S3_ENDPOINT: ${S3_ENDPOINT}
+      S3_FILE_URL: ${S3_FILE_URL}
+      S3_REGION: ${S3_REGION}
+      S3_BUCKET: ${S3_BUCKET}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      DATABASE_SSL: ${DATABASE_SSL:-disable}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET}
+      COOKIE_SECRET: ${COOKIE_SECRET}
+      STORE_CORS: ${STORE_CORS}
+      ADMIN_CORS: ${ADMIN_CORS}
+      AUTH_CORS: ${AUTH_CORS}
+    networks:
+      - srishti
+    restart: "no"
+
 volumes:
   postgres_data:
   redis_data:
