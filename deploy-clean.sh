@@ -1,16 +1,18 @@
 #!/bin/sh
-# Deploys a clean, brand-only store: no demo data, no old locations, no
-# leftovers from a previous run.
+# One-time setup for a store deployed through Dokploy.
 #
+# Dokploy builds and starts the containers; this fills them with the brand.
+# Run it once after the first successful deploy, from a shell inside the medusa
+# container (Dokploy -> your compose -> Docker -> Containers -> medusa ->
+# Terminal), or from the server itself:
+#
+#   cd /etc/dokploy/compose/<your-app>/code
 #   ./deploy-clean.sh
 #
-# This DROPS the database. It is the script for a first deploy, and for
-# deliberately starting over. Use ./deploy.sh instead when you want to keep the
-# data and only apply changes.
+# It is safe to re-run: every step finds existing data before creating more.
+# It does NOT drop the database; deleting the compose volumes in Dokploy is how
+# you start truly over.
 set -e
-
-ROOT="$(cd "$(dirname "$0")" && pwd)"
-cd "$ROOT"
 
 ADMIN_EMAIL="${MEDUSA_ADMIN_EMAIL:-admin@srishtiartlier.com}"
 ADMIN_PASSWORD="${MEDUSA_ADMIN_PASSWORD:-}"
@@ -20,61 +22,55 @@ if [ -z "$ADMIN_PASSWORD" ]; then
   exit 1
 fi
 
-echo "This will DELETE the database volume."
-echo "Press Ctrl-C to stop, or wait 5 seconds."
-sleep 5
+COMPOSE="docker compose -f docker-compose.dokploy.yml"
 
-echo "==> 1/8  Removing containers and the database volume"
-docker compose down -v
-
-echo "==> 2/8  Building images"
-docker compose build
-
-echo "==> 3/8  Starting the stack"
-docker compose up -d
-
-echo "==> 4/8  Waiting for the API"
+echo "==> 1/5  Waiting for the API"
 i=0
-until docker compose exec -T medusa sh -c "wget -qO- http://localhost:9000/health >/dev/null 2>&1"; do
+until $COMPOSE exec -T medusa sh -c "wget -qO- http://localhost:9000/health >/dev/null 2>&1"; do
   i=$((i + 1))
   if [ "$i" -gt 90 ]; then
-    echo "The API did not become healthy. Check: docker compose logs medusa"
+    echo "The API is not healthy. Check the medusa logs in Dokploy."
     exit 1
   fi
   sleep 2
 done
 
-echo "==> 5/8  Store identity, region, channel, Kurnool location, publishable key"
-docker compose exec -T medusa sh -c "cd /server/apps/backend && pnpm exec medusa exec ./src/scripts/bootstrap-store.ts"
+echo "==> 2/5  Store identity, region, channel, Kurnool location, publishable key"
+$COMPOSE exec -T medusa sh -c "cd /server/apps/backend && pnpm exec medusa exec ./src/scripts/bootstrap-store.ts"
 
-echo "==> 6/8  Bucket, free delivery and invoices"
-docker compose exec -T medusa sh -c "cd /server/apps/backend && pnpm exec medusa exec ./src/scripts/create-bucket.ts"
-docker compose exec -T medusa sh -c "cd /server/apps/backend && pnpm exec medusa exec ./src/scripts/install-free-shipping.ts"
-docker compose exec -T \
+echo "==> 3/5  Bucket, free delivery and invoices"
+$COMPOSE exec -T medusa sh -c "cd /server/apps/backend && pnpm exec medusa exec ./src/scripts/create-bucket.ts"
+$COMPOSE exec -T medusa sh -c "cd /server/apps/backend && pnpm exec medusa exec ./src/scripts/install-free-shipping.ts"
+$COMPOSE exec -T \
   -e MEDUSA_ADMIN_EMAIL="$ADMIN_EMAIL" \
   -e MEDUSA_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
   medusa sh -c "cd /server/apps/backend && pnpm exec medusa exec ./src/scripts/setup-invoices.ts"
 
-echo "==> 7/8  Admin user"
-docker compose exec -T medusa sh -c "cd /server/apps/backend && pnpm exec medusa user -e $ADMIN_EMAIL -p '$ADMIN_PASSWORD'"
+echo "==> 4/5  Admin user"
+# Fails harmlessly when the user already exists.
+$COMPOSE exec -T medusa sh -c "cd /server/apps/backend && pnpm exec medusa user -e $ADMIN_EMAIL -p '$ADMIN_PASSWORD'" || true
 
-echo "==> 8/8  Catalogue: 12 products, images uploaded to the bucket"
-docker compose exec -T \
+echo "==> 5/5  Catalogue: 12 products, photographs uploaded to your bucket"
+# S3_PROBE_URL is not needed when the bucket is a real public endpoint.
+$COMPOSE exec -T \
   -e MEDUSA_BACKEND_URL=http://medusa:9000 \
-  -e S3_PROBE_URL=http://rustfs:9000 \
-  -e STOREFRONT_URL="${STOREFRONT_URL:-http://localhost:9100}" \
   -e MEDUSA_ADMIN_EMAIL="$ADMIN_EMAIL" \
   -e MEDUSA_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
   storefront sh -c "cd /server/apps/storefront && pnpm run seed:catalogue"
 
-KEY=$(docker compose exec -T medusa sh -c "cd /server/apps/backend && pnpm exec medusa exec ./src/scripts/print-key.ts" | tail -1)
+KEY=$($COMPOSE exec -T medusa sh -c "cd /server/apps/backend && pnpm exec medusa exec ./src/scripts/print-key.ts" | tail -1)
 
 echo ""
-echo "Done. One brand, one location, one promotion, twelve products."
+echo "Done."
 echo ""
-echo "Admin:  http://localhost:9000/app  ($ADMIN_EMAIL)"
-echo "Store:  http://localhost:8000"
-echo "Key:    $KEY"
+echo "Admin:  https://<your-api-domain>/app   ($ADMIN_EMAIL)"
+echo "Store:  https://<your-storefront-domain>"
 echo ""
-echo "Put the key in apps/storefront/.env.local, then:"
-echo "  docker compose up storefront -d --force-recreate"
+echo "Publishable key: $KEY"
+echo ""
+echo "NEXT_PUBLIC_ values are compiled into the storefront, so:"
+echo "  1. put this key in Dokploy -> Environment as NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY"
+echo "  2. redeploy the storefront once (Rebuild button)"
+echo ""
+echo "That second deploy is the only step that cannot be skipped: the key does"
+echo "not exist until this script has run."
