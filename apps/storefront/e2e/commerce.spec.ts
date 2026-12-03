@@ -65,6 +65,26 @@ test.describe("cart parity", () => {
   })
 })
 
+test.describe("delivery availability", () => {
+  test("an embargoed PIN is named, with the courier", async ({ page }) => {
+    await openFirstProduct(page)
+    await addCurrentProductToCart(page)
+    await page.keyboard.press("Escape")
+    await expect(page.getByTestId("cart-drawer")).toBeHidden()
+
+    await goToCheckout(page)
+    await fillAddress(page, uniqueEmail())
+    // 500081 is embargoed by Delhivery itself, verified against the live API.
+    await page.getByTestId("shipping-postal-code-input").fill("500081")
+    await submitAddress(page)
+
+    const message = page.getByTestId("delivery-unserviceable-message")
+    await expect(message).toBeVisible({ timeout: 60_000 })
+    await expect(message).toContainText("500081")
+    await expect(message).toContainText("Delhivery")
+  })
+})
+
 test.describe("checkout payment", () => {
   test("a prepaid review offers exactly one pay button", async ({ page }) => {
     await openFirstProduct(page)

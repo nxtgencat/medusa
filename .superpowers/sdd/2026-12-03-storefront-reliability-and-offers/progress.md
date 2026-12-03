@@ -37,3 +37,4 @@ Task 3: complete (pay button always mounted; server payment state threaded; 5 co
 Task 4a: complete (/store/offers route; 2 integration tests pass)
 Task 4: Ruling: the threshold is a promotion rule on item_subtotal, not an application_method target_rule. The DB proves it: target_rules scopes which shipping methods are discounted, while rules is the cart-level condition. Reading rules.values is required. Cost if wrong: none, verified against the running promotion engine and the API.
 Task 4: complete (offers module + all eight surfaces; 5 e2e tests, 2 integration tests pass)
+Task 5: complete (embargo message names PIN + Delhivery; e2e passes against live API)

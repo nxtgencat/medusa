@@ -156,13 +156,21 @@ export function classifyAvailability(
 }
 
 /** Customer-facing explanation for an unavailable destination. */
-export function unserviceableMessage(reason: string | null): string {
+export function unserviceableMessage(
+  reason: string | null,
+  postalCode?: string | null
+): string {
+  const pin = (postalCode ?? "").trim()
+  const at = pin ? ` to ${pin}` : ""
+
   switch (reason) {
     case "embargo":
-      return "Delhivery has temporarily suspended deliveries to this PIN code. Please enter a different delivery address."
+      return `Delhivery has temporarily suspended deliveries${at}. Please enter a different delivery address.`
+    case "not_serviceable":
+      return `Delhivery does not deliver${at} yet. Please enter a different delivery address, or contact us and we will arrange something.`
     case "missing_postal_code":
       return "Enter a 6-digit PIN code in the delivery address to see delivery charges."
     default:
-      return "We cannot deliver to this PIN code yet. Please enter a different delivery address, or contact us and we will arrange something."
+      return `We cannot deliver${at} yet. Please enter a different delivery address, or contact us and we will arrange something.`
   }
 }

@@ -12,7 +12,12 @@ import { cn } from "@lib/design/cn"
 import { Button } from "@modules/design/button"
 
 import { quoteShippingOption } from "../actions/shipping"
-import { isDeliveryPincode, toPriceQuote, type PriceQuote } from "@lib/checkout-shipping"
+import {
+  isDeliveryPincode,
+  toPriceQuote,
+  unserviceableMessage,
+  type PriceQuote,
+} from "@lib/checkout-shipping"
 
 type Quote = { option: HttpTypes.StoreCartShippingOption; price: PriceQuote }
 
@@ -99,6 +104,10 @@ export function ShippingOptions({
 
   const nothingAvailable = quotes.length > 0 && quotes.every((quote) => quote.price.amount === null)
   const usedFallback = quotes.some((quote) => quote.price.fallback)
+  // The carrier's own reason travels on the quote, so the message can say
+  // "Delhivery has suspended deliveries to 500081" instead of "not available".
+  const unavailableReason =
+    quotes.map((quote) => quote.price.reason).find((reason) => Boolean(reason)) ?? null
 
   const save = async () => {
     if (!selected) {
@@ -184,8 +193,7 @@ export function ShippingOptions({
           data-testid="delivery-unserviceable-message"
         >
           <AlertCircle size={14} strokeWidth={1.8} className="mt-0.5 shrink-0" />
-          We cannot deliver to {postalCode}. Change the address, or write to us and we will look
-          at it.
+          {unserviceableMessage(unavailableReason, postalCode)}
         </p>
       ) : null}
 
