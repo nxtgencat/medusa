@@ -7,7 +7,6 @@ import { toast } from "sonner"
 import { brand, formatMoney } from "@lib/brand"
 import type { CartViewData } from "@lib/data/cart-view"
 import { freeDeliveryProgress } from "@lib/catalog/cart-progress"
-
 import { LocalizedLink } from "@modules/design/localized-link"
 import { useCart } from "@modules/cart/context/cart-provider"
 import { QuantityStepper } from "@modules/design/quantity-stepper"
@@ -23,7 +22,7 @@ import { removeLineItem, setLineQuantity } from "../actions/mutations"
  */
 export function CartBody({ countryCode, cart }: { countryCode: string; cart: CartViewData | null }) {
   const [pending, startTransition] = useTransition()
-  const { run } = useCart()
+  const { run, freeDeliveryPaise } = useCart()
 
   if (!cart || cart.lines.length === 0) {
     return (
@@ -36,7 +35,12 @@ export function CartBody({ countryCode, cart }: { countryCode: string; cart: Car
     )
   }
 
-  const progress = freeDeliveryProgress(cart.subtotalPaise, brand.shipping.freeThresholdPaise)
+  // No active offer means no progress bar: a bar that counts toward a promise
+  // the store is not making is worse than no bar.
+  const progress =
+    freeDeliveryPaise === null
+      ? null
+      : freeDeliveryProgress(cart.subtotalPaise, freeDeliveryPaise)
 
   const updateQuantity = (lineId: string, quantity: number) => {
     startTransition(async () => {
@@ -61,29 +65,34 @@ export function CartBody({ countryCode, cart }: { countryCode: string; cart: Car
   return (
     <div className="grid gap-10 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,0.9fr)] lg:gap-14">
       <div className={pending ? "opacity-70 transition-opacity" : undefined}>
-        <div className="rounded-ctl border border-hairline-light bg-white p-4">
-          <div className="flex items-center justify-between text-[12.5px] text-clay-600">
-            <span>
-              {progress.unlocked
-                ? "Free standard delivery unlocked"
-                : `Add ${formatMoney(progress.remaining)} for free delivery`}
-            </span>
-            <span className="num">{Math.round(progress.progress)}%</span>
-          </div>
+        {progress ? (
           <div
-            className="mt-2.5 h-1 overflow-hidden rounded-full bg-sandal-200"
-            role="progressbar"
-            aria-valuenow={Math.round(progress.progress)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Progress to free delivery"
+            className="rounded-ctl border border-hairline-light bg-white p-4"
+            data-testid="free-delivery-progress"
           >
+            <div className="flex items-center justify-between text-[12.5px] text-clay-600">
+              <span>
+                {progress.unlocked
+                  ? "Free standard delivery unlocked"
+                  : `Add ${formatMoney(progress.remaining)} for free delivery`}
+              </span>
+              <span className="num">{Math.round(progress.progress)}%</span>
+            </div>
             <div
-              className="h-full rounded-full bg-kumkum-500 transition-[inline-size] duration-500 ease-out"
-              style={{ width: `${progress.progress}%` }}
-            />
+              className="mt-2.5 h-1 overflow-hidden rounded-full bg-sandal-200"
+              role="progressbar"
+              aria-valuenow={Math.round(progress.progress)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Progress to free delivery"
+            >
+              <div
+                className="h-full rounded-full bg-kumkum-500 transition-[inline-size] duration-500 ease-out"
+                style={{ width: `${progress.progress}%` }}
+              />
+            </div>
           </div>
-        </div>
+        ) : null}
 
         <ul className="mt-2 divide-y divide-hairline-light" data-testid="cart-lines">
           {cart.lines.map((line) => (

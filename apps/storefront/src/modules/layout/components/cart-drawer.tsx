@@ -3,7 +3,7 @@
 import { ShoppingBag } from "lucide-react"
 import { toast } from "sonner"
 
-import { brand, formatMoney } from "@lib/brand"
+import { formatMoney } from "@lib/brand"
 
 import { useCart } from "@modules/cart/context/cart-provider"
 import { LocalizedLink } from "@modules/design/localized-link"
@@ -18,14 +18,22 @@ import { removeLineItem, setLineQuantity } from "@modules/cart/actions/mutations
  * read, and a mutation replaces both from a single reply.
  */
 export function CartDrawer({ countryCode }: { countryCode: string }) {
-  const { snapshot, pending, drawerOpen, setDrawerOpen, run } = useCart()
+  const { snapshot, pending, drawerOpen, setDrawerOpen, freeDeliveryPaise, run } = useCart()
 
   const lines = snapshot.lines
-  const remaining = Math.max(0, brand.shipping.freeThresholdPaise - snapshot.subtotalPaise)
-  const progress = Math.min(
-    100,
-    ((brand.shipping.freeThresholdPaise - remaining) / brand.shipping.freeThresholdPaise) * 100
-  )
+  // The threshold is the live promotion's, not a constant: the announcement
+  // and this bar have to name the same number, or one of them is lying.
+  const remaining =
+    freeDeliveryPaise === null
+      ? 0
+      : Math.max(0, freeDeliveryPaise - snapshot.subtotalPaise)
+  const progress =
+    freeDeliveryPaise === null
+      ? 0
+      : Math.min(
+          100,
+          ((freeDeliveryPaise - remaining) / freeDeliveryPaise) * 100
+        )
 
   const change = (lineId: string, quantity: number) => {
     void run(() => setLineQuantity(lineId, quantity)).catch((error: unknown) => {
@@ -75,22 +83,24 @@ export function CartDrawer({ countryCode }: { countryCode: string }) {
           </div>
         ) : (
           <div className={pending ? "flex min-h-full flex-col opacity-60" : "flex min-h-full flex-col"}>
-            <div className="border-b border-hairline-light pb-4">
-              <div className="flex items-center justify-between text-[12px] text-clay-600">
-                <span>
-                  {remaining === 0
-                    ? "Free delivery unlocked"
-                    : `${formatMoney(remaining)} to free delivery`}
-                </span>
-                <span className="num">{Math.round(progress)}%</span>
+            {freeDeliveryPaise !== null ? (
+              <div className="border-b border-hairline-light pb-4" data-testid="free-delivery-progress">
+                <div className="flex items-center justify-between text-[12px] text-clay-600">
+                  <span>
+                    {remaining === 0
+                      ? "Free delivery unlocked"
+                      : `${formatMoney(remaining)} to free delivery`}
+                  </span>
+                  <span className="num">{Math.round(progress)}%</span>
+                </div>
+                <div className="mt-2 h-[3px] overflow-hidden rounded-full bg-sandal-200">
+                  <div
+                    className="h-full rounded-full bg-kumkum-500 transition-[inline-size] duration-500 ease-out"
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
               </div>
-              <div className="mt-2 h-[3px] overflow-hidden rounded-full bg-sandal-200">
-                <div
-                  className="h-full rounded-full bg-kumkum-500 transition-[inline-size] duration-500 ease-out"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-            </div>
+            ) : null}
 
             <ul className="flex flex-col divide-y divide-hairline-light">
               {lines.map((line) => (

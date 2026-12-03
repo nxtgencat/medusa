@@ -10,9 +10,11 @@ type FooterLink = { label: string; href: string }
 export default function FooterClient({
   countryCode,
   collections,
+  deliveryNote,
 }: {
   countryCode: string
   collections: FooterLink[]
+  deliveryNote: string | null
 }) {
   const columns: { title: string; links: FooterLink[] }[] = [
     {
@@ -145,8 +147,8 @@ export default function FooterClient({
             </div>
           </div>
           <p className="text-[12.5px] leading-relaxed text-white/55">
-            {brand.legal.entity}. Prices include GST. Free standard delivery on orders over
-            ₹12,000.
+            {brand.legal.entity}. Prices include GST.
+            {deliveryNote ? ` ${deliveryNote}` : ""}
           </p>
         </div>
       </div>

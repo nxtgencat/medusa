@@ -51,7 +51,7 @@ const pages: Record<PageKey, { title: string; lead: string; sections: Section[] 
       },
       {
         heading: "Charges",
-        body: `Standard delivery is free on orders over ${"₹12,000"}. Below that the rate is quoted live by the courier at checkout. Cash on delivery carries a ${"₹75"} fee and is limited to ${"₹10,000"} per order.`,
+        body: `Standard delivery is quoted live by the courier at checkout. Cash on delivery carries a ${"₹75"} fee and is limited to ${"₹10,000"} per order.`,
       },
     ],
   },
@@ -155,9 +155,12 @@ const pages: Record<PageKey, { title: string; lead: string; sections: Section[] 
 export function StaticPage({
   page,
   countryCode,
+  deliveryOffer,
 }: {
   page: PageKey
   countryCode: string
+  /** The live free-delivery sentence, when a promotion is active. */
+  deliveryOffer?: string | null
 }) {
   const entry = pages[page]
 
@@ -178,6 +181,11 @@ export function StaticPage({
                 <p className="mt-2 max-w-xl text-[14px] leading-[1.75] text-clay-600">
                   {section.body}
                 </p>
+                {section.heading === "Charges" && deliveryOffer ? (
+                  <p className="mt-2 max-w-xl text-[14px] leading-[1.75] text-clay-600">
+                    {deliveryOffer}
+                  </p>
+                ) : null}
               </section>
             ))}
           </div>

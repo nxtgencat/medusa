@@ -1,5 +1,7 @@
 import { Metadata } from "next"
 
+import { freeShippingOffer } from "@lib/data/offers"
+
 import { StaticPage } from "@modules/content/templates/static-page"
 
 export const metadata: Metadata = {
@@ -10,5 +12,13 @@ export default async function Page(props: {
   params: Promise<{ countryCode: string }>
 }) {
   const { countryCode } = await props.params
-  return <StaticPage page="shipping" countryCode={countryCode} />
+  const offer = await freeShippingOffer()
+
+  return (
+    <StaticPage
+      page="shipping"
+      countryCode={countryCode}
+      deliveryOffer={offer?.label ?? null}
+    />
+  )
 }

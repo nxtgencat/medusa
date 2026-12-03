@@ -1,6 +1,10 @@
 import Link from "next/link"
 
-export default function CheckoutLayout({ children }: { children: React.ReactNode }) {
+import { freeShippingOffer } from "@lib/data/offers"
+
+export default async function CheckoutLayout({ children }: { children: React.ReactNode }) {
+  const offer = await freeShippingOffer()
+
   return (
     <div className="relative w-full bg-white small:min-h-screen">
       <div className="h-[72px] border-b border-hairline-light bg-white">
@@ -42,7 +46,7 @@ export default function CheckoutLayout({ children }: { children: React.ReactNode
         {children}
       </div>
       <div className="border-t border-hairline-light py-4 text-center text-[12px] text-clay-600">
-        Secure checkout · Free standard delivery over ₹12,000
+        {offer ? `Secure checkout · ${offer.shortLabel}` : "Secure checkout"}
       </div>
     </div>
   )

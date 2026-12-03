@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 
 import { listAllProducts } from "@lib/data/catalog"
+import { freeShippingOffer } from "@lib/data/offers"
 import { productMeta } from "@lib/catalog/product"
 import { brand } from "@lib/brand"
 
@@ -54,7 +55,10 @@ export default async function CraftPage(props: {
   params: Promise<{ countryCode: string }>
 }) {
   const { countryCode } = await props.params
-  const products = await listAllProducts({ countryCode, limit: 100 })
+  const [products, offer] = await Promise.all([
+    listAllProducts({ countryCode, limit: 100 }),
+    freeShippingOffer(),
+  ])
   if (!products) notFound()
 
   const featured = products.filter((product) => productMeta(product).featured).slice(0, 3)
@@ -203,8 +207,8 @@ export default async function CraftPage(props: {
               How we pack
             </LocalizedLink>
             <p className="mt-6 max-w-[46ch] text-[13px] leading-[1.7] text-clay-600">
-              {brand.shipping.promise}. {brand.shipping.note} Standard delivery is free on orders
-              over ₹12,000.
+              {brand.shipping.promise}. {brand.shipping.note}
+              {offer ? ` ${offer.shortLabel}` : ""}
             </p>
           </Reveal>
           <Reveal delay={0.08} className="grid grid-cols-2 gap-3">

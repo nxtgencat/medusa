@@ -2,7 +2,7 @@ import { Metadata } from "next"
 import { notFound } from "next/navigation"
 
 import { retrieveCart } from "@lib/data/cart"
-import { retrievePaymentState, type StorePayment } from "@lib/data/cashfree"
+import { retrievePaymentState } from "@lib/data/cashfree"
 import { retrieveCustomer } from "@lib/data/customer"
 import { listCartShippingMethods } from "@lib/data/fulfillment"
 import { listCartPaymentMethods } from "@lib/data/payment"

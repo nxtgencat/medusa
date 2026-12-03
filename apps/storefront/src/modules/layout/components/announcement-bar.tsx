@@ -3,27 +3,37 @@
 import { X } from "lucide-react"
 import { useState } from "react"
 
-import { brand } from "@lib/brand"
-
 import { LocalizedLink } from "@modules/design/localized-link"
 
-/** Dismissible announcement strip above the header. */
-export function AnnouncementBar({ countryCode }: { countryCode: string }) {
+/**
+ * Dismissible announcement strip above the header. The sentence is passed in
+ * because it is built from the live promotion on the server; when no offer is
+ * active the caller renders nothing rather than a stale promise.
+ */
+export function AnnouncementBar({
+  countryCode,
+  text,
+  shortText,
+}: {
+  countryCode: string
+  text: string
+  shortText: string
+}) {
   const [dismissed, setDismissed] = useState(false)
   if (dismissed) return null
 
   return (
-    <div className="bg-clay-800">
+    <div className="bg-clay-800" data-testid="announcement-bar">
       <div className="container-page relative flex min-h-8 items-center justify-center gap-3 py-1.5 pr-8 text-center">
         <p className="text-[12px] leading-snug text-white/85">
-          <span className="hidden sm:inline">{brand.announcement.text} </span>
-          <span className="sm:hidden">Free delivery over ₹12,000. </span>
+          <span className="hidden sm:inline">{text} </span>
+          <span className="sm:hidden">{shortText} </span>
           <LocalizedLink
-            href={brand.announcement.linkHref}
+            href="/shipping"
             countryCode={countryCode}
             className="whitespace-nowrap text-gold-300 underline decoration-gold-300/40 underline-offset-2 hover:text-gold-300/85"
           >
-            {brand.announcement.linkLabel}
+            How we ship
           </LocalizedLink>
         </p>
         <button

@@ -10,6 +10,8 @@ type CartContextValue = {
   pending: boolean
   drawerOpen: boolean
   setDrawerOpen: (open: boolean) => void
+  /** Free-delivery threshold in paise, from the live promotion; null if none. */
+  freeDeliveryPaise: number | null
   /** Replace the snapshot with the value a mutation returned. */
   replace: (next: CartSnapshot) => void
   /**
@@ -30,9 +32,11 @@ const CartContext = createContext<CartContextValue | null>(null)
  */
 export function CartProvider({
   initial,
+  freeDeliveryPaise = null,
   children,
 }: {
   initial: CartSnapshot
+  freeDeliveryPaise?: number | null
   children: React.ReactNode
 }) {
   const [snapshot, setSnapshot] = useState<CartSnapshot>(initial ?? emptyCartSnapshot)
@@ -73,8 +77,16 @@ export function CartProvider({
   }, [])
 
   const value = useMemo(
-    () => ({ snapshot, pending, drawerOpen, setDrawerOpen, replace, run }),
-    [snapshot, pending, drawerOpen, replace, run]
+    () => ({
+      snapshot,
+      pending,
+      drawerOpen,
+      setDrawerOpen,
+      freeDeliveryPaise,
+      replace,
+      run,
+    }),
+    [snapshot, pending, drawerOpen, freeDeliveryPaise, replace, run]
   )
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>

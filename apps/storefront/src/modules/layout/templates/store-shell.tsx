@@ -20,23 +20,40 @@ import { SearchModal } from "@modules/layout/components/search-modal"
  * the provider is keyed on it, so a navigation that returns a different cart
  * remounts the provider with the new truth instead of keeping a stale count.
  *
- * `children` are server-rendered and passed through, so wrapping them in a
- * client component does not turn the page into a client tree.
+ * The offer text and threshold are built on the server from the promotion and
+ * passed down, so the announcement, the drawer's progress bar and the amount
+ * Medusa charges are the same number.
  */
 export function StoreShell({
   countryCode,
   initial,
+  freeDeliveryPaise,
+  offerText,
+  offerShortText,
   megaPanel,
   children,
 }: {
   countryCode: string
   initial: CartSnapshot
+  freeDeliveryPaise: number | null
+  offerText: string | null
+  offerShortText: string | null
   megaPanel?: React.ReactNode
   children: React.ReactNode
 }) {
   return (
-    <CartProvider initial={initial} key={`${initial.id ?? "empty"}-${initial.count}`}>
-      <AnnouncementBar countryCode={countryCode} />
+    <CartProvider
+      initial={initial}
+      freeDeliveryPaise={freeDeliveryPaise}
+      key={`${initial.id ?? "empty"}-${initial.count}`}
+    >
+      {offerText && offerShortText ? (
+        <AnnouncementBar
+          countryCode={countryCode}
+          text={offerText}
+          shortText={offerShortText}
+        />
+      ) : null}
       <Header countryCode={countryCode} megaPanel={megaPanel} />
       <CartDrawer countryCode={countryCode} />
       <SearchModal countryCode={countryCode} />

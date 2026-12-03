@@ -27,7 +27,6 @@ export const brand = {
     address: "",
   },
   shipping: {
-    freeThresholdPaise: 200_000,
     standardPaise: 9_900,
     expressPaise: 24_900,
     codFeePaise: 7_500,
@@ -46,11 +45,6 @@ export const brand = {
   support: {
     hours: "Mon-Sat, 10am-6pm IST",
     responseLine: "Typically replies in minutes.",
-  },
-  announcement: {
-    text: "Free standard delivery on orders over ₹12,000. Insured pan-India shipping.",
-    linkLabel: "How we ship",
-    linkHref: "/shipping",
   },
   promos: ["Delhivery tracking on every order", "3D printed with fine temple detail"],
 } as const
