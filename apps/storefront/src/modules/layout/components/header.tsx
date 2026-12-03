@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import { useEffect, useState } from "react"
 
 import { cn } from "@lib/design/cn"
+import { brand } from "@lib/brand"
 
 import { useCart } from "@modules/cart/context/cart-provider"
 import { LocalizedLink, LocalizedNavLink } from "@modules/design/localized-link"
@@ -271,7 +272,7 @@ function MobileMenu({
 
         <div className="mt-auto pb-8 pt-5">
           <a
-            href="https://wa.me/910000000000"
+            href={brand.whatsappHref}
             target="_blank"
             rel="noopener noreferrer"
             className="text-[14px] font-medium text-kumkum-500"

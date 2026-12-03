@@ -1,0 +1,54 @@
+# Production image for the Medusa application.
+#
+# `medusa build` compiles the backend and the admin into .medusa, then
+# `medusa start` serves that build. It is a different command from
+# `medusa develop`: no watcher, no Vite dev server, no source transpilation at
+# request time.
+FROM node:22-alpine AS deps
+
+WORKDIR /server
+RUN npm install pnpm@10.11.1 -g
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY apps/backend/package.json ./apps/backend/
+
+RUN pnpm install --frozen-lockfile --filter @dtc/backend...
+
+FROM node:22-alpine AS build
+
+WORKDIR /server
+RUN npm install pnpm@10.11.1 -g
+
+COPY --from=deps /server/node_modules ./node_modules
+COPY --from=deps /server/apps/backend/node_modules ./apps/backend/node_modules
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY apps/backend ./apps/backend
+
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1
+
+WORKDIR /server/apps/backend
+RUN pnpm run build
+
+FROM node:22-alpine AS runner
+
+WORKDIR /server
+RUN npm install pnpm@10.11.1 -g
+
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1
+
+COPY --from=build /server/node_modules ./node_modules
+COPY --from=build /server/apps/backend/node_modules ./apps/backend/node_modules
+COPY --from=build /server/apps/backend/.medusa ./apps/backend/.medusa
+COPY --from=build /server/apps/backend/package.json ./apps/backend/package.json
+COPY --from=build /server/apps/backend/medusa-config.ts ./apps/backend/medusa-config.ts
+COPY --from=build /server/apps/backend/src ./apps/backend/src
+
+WORKDIR /server/apps/backend
+
+EXPOSE 9000
+
+# start-prod.sh migrates, then serves the build.
+ENTRYPOINT ["/server/start-prod.sh"]

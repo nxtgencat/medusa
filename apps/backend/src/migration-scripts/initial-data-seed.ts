@@ -1,4 +1,4 @@
-﻿import { MedusaContainer } from "@medusajs/framework";
+import { MedusaContainer } from "@medusajs/framework";
 import { DEFAULT_REGION_STORE_POLICIES } from "../lib/region-store-policies";
 import {
   ContainerRegistrationKeys,
@@ -206,15 +206,17 @@ export default async function initial_data_seed({
     input: {
       locations: [
         {
-          name: "Hyderabad Warehouse",
+          // The studio ships from Kurnool and nowhere else. Delhivery quotes
+          // rates from this PIN, so the origin has to be the real one.
+          name: "Kurnool Warehouse",
           address: {
-            address_1: "Plot No 42, 3rd Floor, Cyber Towers",
-            address_2: "HITEC City, Madhapur",
-            city: "Hyderabad",
-            province: "Telangana",
-            postal_code: "500081",
+            address_1: "Ucon Plaza, 3rd Floor, Shop 1-9",
+            address_2: "Shriram Raghavendra Chits, opposite Lalitha Jewellery",
+            city: "Kurnool",
+            province: "Andhra Pradesh",
+            postal_code: "518002",
             country_code: "IN",
-            phone: "+91 90000 00000",
+            phone: process.env.STORE_PHONE || "+91 00000 00000",
           },
         },
       ],
@@ -252,7 +254,7 @@ export default async function initial_data_seed({
   const shippingProfile = shippingProfileResult[0];
 
   const fulfillmentSet = await fulfillmentModuleService.createFulfillmentSets({
-    name: "Hyderabad Warehouse delivery",
+    name: "Kurnool delivery",
     type: "shipping",
     service_zones: [
       {

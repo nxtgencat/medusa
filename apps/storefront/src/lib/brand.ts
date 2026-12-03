@@ -1,10 +1,24 @@
 /**
- * Brand and business constants for the storefront. Single source of truth for
- * every name, contact detail and policy number the UI prints. Values come from
- * the source UI's `src/data/brand.ts`.
+ * Brand and business constants for the storefront.
  *
- * Items the owner must still supply are marked and also listed in gaps.md.
+ * Contact details come from the environment so a deployment changes them
+ * without a code edit: the phone and WhatsApp number are the studio's, not the
+ * repository's. The fallbacks below are only for local development.
+ *
+ * NEXT_PUBLIC_* names because the header and footer are client components.
  */
+
+const env = (name: string, fallback: string): string => {
+  const value = process.env[name]
+  return value && value.trim() ? value.trim() : fallback
+}
+
+/** One number for calls and WhatsApp unless a separate one is given. */
+const PHONE = env("NEXT_PUBLIC_STORE_PHONE", "+91 00000 00000")
+const WHATSAPP_NUMBER = env(
+  "NEXT_PUBLIC_STORE_WHATSAPP",
+  PHONE.replace(/[^\d]/g, "")
+)
 
 export const brand = {
   name: "Srishti Artlier",
@@ -15,16 +29,28 @@ export const brand = {
     "3D-printed temple sculptures and sacred art, inspired by Indian mythology and temple architecture.",
   currency: "INR",
   locale: "en-IN",
-  // Placeholder contact details: the source UI ships the same zeros and says so.
-  phone: "+91 00000 00000",
-  email: "care@srishtiartlier.com",
-  whatsappHref: "https://wa.me/910000000000",
-  instagram: { label: "Instagram", handle: "@srishtiartlier", href: "https://www.instagram.com/srishtiartlier/" },
+  phone: PHONE,
+  /** Display form for the WhatsApp link; the number itself is digits only. */
+  whatsappLabel: env("NEXT_PUBLIC_STORE_WHATSAPP_LABEL", PHONE),
+  email: env("NEXT_PUBLIC_STORE_EMAIL", "care@srishtiartlier.com"),
+  whatsappHref: `https://wa.me/${WHATSAPP_NUMBER}`,
+  instagram: {
+    label: "Instagram",
+    handle: env("NEXT_PUBLIC_STORE_INSTAGRAM", "@srishtiartlier"),
+    href: env(
+      "NEXT_PUBLIC_STORE_INSTAGRAM_URL",
+      "https://www.instagram.com/srishtiartlier/"
+    ),
+  },
   legal: {
     entity: "Srishti Artlier",
-    // GSTIN and trade licence are not available; policies say so rather than invent them.
-    gstin: "",
-    address: "",
+    // Printed on invoices and policies once issued; empty prints nothing rather
+    // than an invented number.
+    gstin: env("NEXT_PUBLIC_STORE_GSTIN", ""),
+    address: env(
+      "NEXT_PUBLIC_STORE_ADDRESS",
+      "Ucon Plaza, 3rd Floor, Shop 1-9, Shriram Raghavendra Chits, opposite Lalitha Jewellery, Kurnool, Andhra Pradesh 518002"
+    ),
   },
   shipping: {
     standardPaise: 9_900,
