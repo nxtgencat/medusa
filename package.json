@@ -17,7 +17,8 @@
     "docker:up": "docker compose up --build -d",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f medusa storefront",
-    "docker:reset": "docker compose down -v"
+    "docker:reset": "docker compose down -v",
+    "deploy": "sh ./deploy.sh"
   },
   "pnpm": {
     "overrides": {

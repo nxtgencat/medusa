@@ -1,0 +1,174 @@
+/**
+ * Prepares a freshly deployed store: identity, region, channel, location,
+ * free-delivery promotion and the publishable key.
+ *
+ *   cd apps/backend
+ *   pnpm exec medusa exec ./src/scripts/bootstrap-store.ts
+ *
+ * Idempotent: every step finds an existing record before creating one, so
+ * running it after a deploy, or twice by mistake, is safe.
+ *
+ * What it does NOT do: create products. The catalogue is the storefront's seed
+ * (`pnpm run seed:catalogue`), because it uploads photographs through Medusa.
+ */
+import { MedusaContainer } from "@medusajs/framework/types"
+import {
+  ContainerRegistrationKeys,
+  Modules,
+} from "@medusajs/framework/utils"
+
+const STORE_NAME = "Srishti Artlier"
+
+const STORE_ADDRESS = {
+  address_1: "Ucon Plaza, 3rd Floor, Shop 1-9",
+  address_2: "Shriram Raghavendra Chits, opposite Lalitha Jewellery",
+  city: "Kurnool",
+  province: "Andhra Pradesh",
+  postal_code: "518002",
+  country_code: "in",
+}
+
+const REGION_NAME = "India"
+const CURRENCY = "inr"
+const COUNTRY = "in"
+const SALES_CHANNEL_NAME = "Default Sales Channel"
+const LOCATION_NAME = "Kurnool Warehouse"
+
+const STORE_PHONE = process.env.STORE_PHONE ?? ""
+const STORE_EMAIL = process.env.STORE_EMAIL ?? "care@srishtiartlier.com"
+
+/**
+ * A random token safe for a publishable key.
+ */
+const randomToken = () => {
+  const bytes = new Uint8Array(32)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
+}
+
+export default async function bootstrapStore({ container }: { container: MedusaContainer }) {
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
+  const query = container.resolve(ContainerRegistrationKeys.QUERY)
+  const storeService = container.resolve(Modules.STORE)
+  const regionService = container.resolve(Modules.REGION)
+  const salesChannelService = container.resolve(Modules.SALES_CHANNEL)
+  const stockLocationService = container.resolve(Modules.STOCK_LOCATION)
+  const apiKeyService = container.resolve(Modules.API_KEY)
+  const fulfillmentService = container.resolve(Modules.FULFILLMENT)
+
+  // 1. Store identity. The name and address are what invoices print and what
+  //    the admin header shows, so they are set before anything else.
+  const [store] = await storeService.listStores({}, { take: 1 })
+
+  if (store) {
+    await storeService.updateStores(store.id, {
+      name: STORE_NAME,
+      metadata: {
+        ...(store.metadata ?? {}),
+        legal_name: STORE_NAME,
+        phone: STORE_PHONE,
+        email: STORE_EMAIL,
+        address: STORE_ADDRESS,
+      },
+    })
+    logger.info(`store: "${STORE_NAME}", Kurnool 518002`)
+  }
+
+  // 2. Region with the currency and country the store sells in.
+  const regions = await regionService.listRegions({ name: REGION_NAME })
+
+  if (regions.length === 0) {
+    await regionService.createRegions({
+      name: REGION_NAME,
+      currency_code: CURRENCY,
+      countries: [COUNTRY],
+      payment_providers: ["pp_system_default"],
+    })
+    logger.info(`region: created "${REGION_NAME}" (${CURRENCY.toUpperCase()}, ${COUNTRY})`)
+  } else {
+    logger.info(`region: "${REGION_NAME}" already exists`)
+  }
+
+  // 3. The default sales channel. The store already has one from the migration;
+  //    this only creates it when a deploy starts from a truly empty database.
+  const channels = await salesChannelService.listSalesChannels(
+    { name: SALES_CHANNEL_NAME },
+    { take: 1 }
+  )
+  const channel =
+    channels[0] ??
+    (await salesChannelService.createSalesChannels({
+      name: SALES_CHANNEL_NAME,
+      description: "Srishti Artlier storefront",
+    }))
+  logger.info(`sales channel: "${channel.name}"`)
+
+  // 4. The shipping location products are stocked from.
+  const locations = await stockLocationService.listStockLocations(
+    { name: LOCATION_NAME },
+    { take: 1 }
+  )
+  const location =
+    locations[0] ??
+    (await stockLocationService.createStockLocations({
+      name: LOCATION_NAME,
+      address: STORE_ADDRESS,
+    }))
+  logger.info(`location: "${location.name}"`)
+
+  // 5. A publishable key linked to the channel, for the storefront to read the
+  //    catalogue. Reused when one exists so a redeploy does not pile them up.
+  const keys = await apiKeyService.listApiKeys({ type: "publishable" }, { take: 1 })
+
+  let key = keys[0]
+
+  if (!key) {
+    const created = await apiKeyService.createApiKeys({
+      title: "Storefront",
+      type: "publishable",
+      created_by: "bootstrap",
+    } as never)
+    key = Array.isArray(created) ? created[0] : created
+  }
+
+  // The link table is a join; listing it with the key as a filter is simpler
+  // and works on every Medusa version, where the query-graph entity name for it
+  // changes.
+  const existingLinks = await query.graph({
+    entity: "publishable_api_key_sales_channel",
+    fields: ["publishable_key_id", "sales_channel_id"],
+  })
+
+  const alreadyLinked = (existingLinks.data as Array<{ publishable_key_id?: string }>).some(
+    (link) => link.publishable_key_id === key.id
+  )
+
+  if (!alreadyLinked) {
+    const remoteLink = container.resolve("remoteLink")
+    await remoteLink.create({
+      [Modules.API_KEY]: { publishable_key_id: key.id },
+      [Modules.SALES_CHANNEL]: { sales_channel_id: channel.id },
+    })
+  }
+
+  logger.info(`publishable key: ${key.token}`)
+  // 6. A shipping profile, which every product needs and which a fresh install
+  //    otherwise leaves to the admin.
+  const profiles = await fulfillmentService.listShippingProfiles({}, { take: 1 })
+
+  if (profiles.length === 0) {
+    await fulfillmentService.createShippingProfiles({
+      name: "Default Shipping Profile",
+      type: "default",
+    })
+    logger.info("shipping profile: created")
+  } else {
+    logger.info("shipping profile: already exists")
+  }
+
+  logger.info("")
+  logger.info("Next, from apps/storefront:")
+  logger.info("  MEDUSA_BACKEND_URL=... pnpm run seed:catalogue")
+  logger.info("")
+  logger.info(`Storefront key: NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY=${key.token}`)
+}

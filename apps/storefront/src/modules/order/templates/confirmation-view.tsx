@@ -9,8 +9,7 @@ import type { TimelineStep } from "@lib/order-timeline"
 
 import { LocalizedLink } from "@modules/design/localized-link"
 
-import { DiyaMoment } from "../components/diya-moment"
-import { PetalFall } from "../components/petal-fall"
+import { BrandMoment } from "../components/brand-moment"
 import { StatusTimeline } from "../components/status-timeline"
 
 export type ConfirmationOrder = {
@@ -59,7 +58,7 @@ export function ConfirmationView({
       className="relative min-h-[60svh] overflow-hidden bg-sandal-50 pb-20 text-clay-800"
       data-testid="order-complete-container"
     >
-      {momentDone ? <PetalFall /> : null}
+      
       <div className="container-page relative max-w-3xl pt-10">
         <div
           className={`transition-opacity duration-700 ${momentDone ? "opacity-100" : "opacity-0"}`}
@@ -78,7 +77,7 @@ export function ConfirmationView({
 
         {!momentDone ? (
           <div className="mt-8">
-            <DiyaMoment onDone={() => setMomentDone(true)} />
+            <BrandMoment onDone={() => setMomentDone(true)} />
           </div>
         ) : null}
 

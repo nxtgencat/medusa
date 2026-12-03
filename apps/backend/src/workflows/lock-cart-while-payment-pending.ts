@@ -34,7 +34,6 @@ export function registerCartPaymentGuard(): void {
 
   registered = true
 }
-
 let registered = false
 
 type CartLike = {
@@ -135,10 +134,15 @@ async function assertCartIsEditable(
   // leaves one behind. No attempt means no debit is possible, so the cart
   // stays editable. If the customer parts with money later, they part with the
   // amount on that order, which `updatePayment` keeps equal to the cart total.
+  //
+  // A pending attempt does NOT lock the cart. The gateway owns that payment and
+  // resolves it on its own schedule: its webhook completes the cart into an
+  // order, and the customer is emailed either way. Freezing the cart only
+  // stopped them from starting a new one, which does not help anybody — the
+  // money already moved, or it did not. The in-flight attempt is simply
+  // abandoned, and Cashfree expires it.
   if (status === "pending_authorization") {
-    throw locked(
-      "A payment for this cart is still being confirmed. Wait a moment, or finish that payment before changing items, delivery or address."
-    )
+    return
   }
 
   if (status === "captured") {
