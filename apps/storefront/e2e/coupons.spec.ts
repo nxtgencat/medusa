@@ -127,10 +127,10 @@ test.describe("applied coupons", () => {
   })
 
   test("an automatic promotion is named and has no remove control", async ({ page }) => {
-    // SHIPFREE needs ₹12,000 of goods, so the cart must qualify first.
+    // SHIPFREE needs ₹2,000 of goods, so the cart must qualify first.
     await page.goto("/in/products/aadi-yogi")
     const increase = page.getByRole("button", { name: /increase/i }).first()
-    for (let index = 0; index < 3; index += 1) {
+    for (let index = 0; index < 1; index += 1) {
       await increase.click()
     }
     await page.getByTestId("add-product-button").click()

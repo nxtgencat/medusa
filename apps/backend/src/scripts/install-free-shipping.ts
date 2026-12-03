@@ -7,19 +7,17 @@ import {
 /**
  * The free-shipping offer, exactly as the store announces it.
  *
- * Medusa's admin form only offers five cart-level rule attributes (customer
- * group, region, country, sales channel, currency), none of them numeric, so a
- * spend threshold cannot be created there. The API accepts any path into the
- * cart context and the module evaluates it with `pickValueFromObject`.
+ * The threshold is an `item_subtotal` rule on the promotion: the goods value a
+ * cart must reach. `shipping_methods.subtotal` is the shipping charge, so it
+ * can never express "orders over". The discount is scoped to the Standard
+ * shipping option type, because the copy promises standard delivery only.
  *
- * `item_subtotal` is the goods value. `shipping_methods.subtotal` is the
- * shipping charge, so it can never express "orders over".
- *
- * Rule values are in major currency units: the cart context carries 12000 for
- * a ₹12,000 order.
+ * Idempotent: an existing promotion is updated in place, so changing these
+ * numbers here and re-running is how the offer is edited. Rule values are in
+ * major currency units, matching the cart context.
  */
 const CODE = "SHIPFREE"
-const THRESHOLD_RUPEES = "12000"
+const THRESHOLD_RUPEES = "2000"
 
 export default async function installFreeShipping({
   container,
@@ -30,27 +28,64 @@ export default async function installFreeShipping({
   const promotionService = container.resolve(Modules.PROMOTION)
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
 
-  const existing = await promotionService.listPromotions({ code: CODE }, { take: 1 })
+  const [standardType] = (
+    await query.graph({
+      entity: "shipping_option_type",
+      fields: ["id", "label"],
+      filters: { label: "Standard" },
+    })
+  ).data as { id: string; label: string }[]
 
-  if (existing.length > 0) {
-    logger.info(`promotion "${CODE}" already exists`)
-    return
-  }
-
-  // The copy promises standard delivery, so the discount is scoped to the
-  // standard shipping option type. Without this it also makes express free,
-  // which is a different (and more expensive) promise.
-  const { data: standardTypes } = await query.graph({
-    entity: "shipping_option_type",
-    fields: ["id", "label"],
-    filters: { label: "Standard" },
-  })
-  const standardTypeId = (standardTypes?.[0] as { id?: string } | undefined)?.id
-
-  if (!standardTypeId) {
+  if (!standardType?.id) {
     throw new Error(
       "No shipping option type labelled Standard; create it before installing the offer"
     )
+  }
+
+  const [existing] = await promotionService.listPromotions(
+    { code: CODE },
+    {
+      relations: [
+        "application_method",
+        "application_method.target_rules",
+        "rules",
+      ],
+    }
+  )
+
+  if (existing) {
+    const promotion = existing as unknown as {
+      id: string
+      rules?: { id: string }[]
+      application_method?: { target_rules?: { id: string }[] }
+    }
+
+    // Rules are replaced, not edited: the service updates by rule id, and a
+    // threshold is a different rule when its value changes.
+    const ruleIds = (promotion.rules ?? []).map((rule) => rule.id)
+    if (ruleIds.length) {
+      await promotionService.removePromotionRules(promotion.id, ruleIds)
+    }
+    await promotionService.addPromotionRules(promotion.id, [
+      { attribute: "item_subtotal", operator: "gte", values: [THRESHOLD_RUPEES] },
+    ] as never)
+
+    const targetRuleIds = (promotion.application_method?.target_rules ?? []).map(
+      (rule) => rule.id
+    )
+    if (targetRuleIds.length) {
+      await promotionService.removePromotionTargetRules(promotion.id, targetRuleIds)
+    }
+    await promotionService.addPromotionTargetRules(promotion.id, [
+      {
+        attribute: "shipping_methods.shipping_option.shipping_option_type_id",
+        operator: "eq",
+        values: [standardType.id],
+      },
+    ] as never)
+
+    logger.info(`updated promotion "${CODE}" to a ₹${THRESHOLD_RUPEES} minimum`)
+    return
   }
 
   const created = await promotionService.createPromotions({
@@ -63,12 +98,14 @@ export default async function installFreeShipping({
       target_type: "shipping_methods",
       allocation: "across",
       value: 100,
-      description: "Free standard delivery on orders over ₹12,000.",
+      description: `Free standard delivery on orders over ₹${Number(
+        THRESHOLD_RUPEES
+      ).toLocaleString("en-IN")}.`,
       target_rules: [
         {
           attribute: "shipping_methods.shipping_option.shipping_option_type_id",
           operator: "eq",
-          values: [standardTypeId],
+          values: [standardType.id],
         },
       ],
     },

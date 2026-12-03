@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test"
  * The store announces its free-delivery offer in eight places. Every one reads
  * the live promotion, so the promise and the charge are the same number.
  *
- * The banner is the visible contract: if it names ₹12,000, that is the figure
+ * The banner is the visible contract: if it names ₹2,000, that is the figure
  * the promotion carries. The route's own shape is covered by the backend
  * integration test.
  */
@@ -14,7 +14,7 @@ test.describe("the offer", () => {
 
     const bar = page.getByTestId("announcement-bar")
     await expect(bar).toBeVisible()
-    await expect(bar).toContainText("12,000")
+    await expect(bar).toContainText("2,000")
     await expect(bar).toContainText("Free standard delivery")
   })
 
@@ -22,7 +22,7 @@ test.describe("the offer", () => {
     await page.goto("/in/shipping")
     const policy = page.getByTestId("policy-page")
     await expect(policy).toContainText("Free standard delivery on orders over")
-    await expect(policy).toContainText("12,000")
+    await expect(policy).toContainText("2,000")
   })
 
   test("the footer repeats the same offer", async ({ page }) => {

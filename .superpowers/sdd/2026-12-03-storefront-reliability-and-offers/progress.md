@@ -60,3 +60,11 @@ Applied coupons (user report):
 - Automatic promotions have no remove control by design: they belong to the store's pricing, not the cart, and applyPromotions cannot remove them. The UI says so rather than showing a dead button.
 - Discount line names every contributing manual code, not just the first.
 - Reset script: stops any pre-existing backend before the schema drop, and tells the user to start the backend again when it finishes.
+Admin rule attribute (user report: 'minimum cart value not in dashboard'):
+- Root cause: Medusa's admin rule list (rule-attributes-map.js) has no numeric cart condition at all. Added apps/backend/src/api/admin/promotions/rule-attribute-options/[rule_type]/route.ts returning the core list plus 'Minimum cart value' (item_subtotal, number, gte/lte/gt/lt).
+- Second root cause of the blank seeded row: the dashboard finds a saved rule's definition by matching attr.value === rule.attribute, then renders the operator from attr.operators, which it expects as {value,label} OBJECTS. My first version used plain strings, so the row had no operators. Fixed.
+- Verified: stored rule is item_subtotal=2000; the admin's own list resolves it to 'Minimum cart value' with value 2000, so the seeded promotion opens populated.
+- The admin is a prebuilt bundle in node_modules; the route must be on disk before medusa build, which is what regenerates it.
+- Threshold moved 12,000 -> 2,000 and install-free-shipping.ts is now idempotent (updates rules in place via remove+add, since updatePromotionRules updates by rule id).
+- Verified: 1x350=350 pays 149; 5x350=1750 pays 259; 6x350=2100 discount 309 ship 0; 1x3000 discount 259 ship 0. Banner and footer read ?2,000.
+- Full suite: 105 passed.
