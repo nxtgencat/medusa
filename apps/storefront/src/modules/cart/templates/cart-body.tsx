@@ -9,11 +9,11 @@ import type { CartViewData } from "@lib/data/cart-view"
 import { freeDeliveryProgress } from "@lib/catalog/cart-progress"
 
 import { LocalizedLink } from "@modules/design/localized-link"
-import { notifyCartUpdated } from "@modules/layout/hooks/use-cart-count"
+import { useCart } from "@modules/cart/context/cart-provider"
 import { QuantityStepper } from "@modules/design/quantity-stepper"
 import { EmptyState } from "@modules/design/states"
 
-import { changeLineQuantity, removeLine } from "../actions/cart"
+import { removeLineItem, setLineQuantity } from "../actions/mutations"
 
 /**
  * The cart page body: lines, free-delivery progress and the order summary.
@@ -23,6 +23,7 @@ import { changeLineQuantity, removeLine } from "../actions/cart"
  */
 export function CartBody({ countryCode, cart }: { countryCode: string; cart: CartViewData | null }) {
   const [pending, startTransition] = useTransition()
+  const { run } = useCart()
 
   if (!cart || cart.lines.length === 0) {
     return (
@@ -40,20 +41,17 @@ export function CartBody({ countryCode, cart }: { countryCode: string; cart: Car
   const updateQuantity = (lineId: string, quantity: number) => {
     startTransition(async () => {
       try {
-        await changeLineQuantity(lineId, quantity)
-        notifyCartUpdated()
+        await run(() => setLineQuantity(lineId, quantity))
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Could not update the line")
       }
     })
   }
 
-  const remove = (lineId: string, title: string) => {
+  const remove = (lineId: string, _title: string) => {
     startTransition(async () => {
       try {
-        await removeLine(lineId)
-        notifyCartUpdated()
-        toast("Removed from cart", { description: title })
+        await run(() => removeLineItem(lineId))
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Could not remove the line")
       }

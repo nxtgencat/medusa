@@ -1,21 +1,21 @@
 "use client"
 
-import { Plus } from "lucide-react"
-import { useState, useTransition } from "react"
+import { ShoppingBag } from "lucide-react"
+import { useState } from "react"
 import { toast } from "sonner"
 
+import { cn } from "@lib/design/cn"
 import { formatMoney } from "@lib/brand"
 import type { CardProduct } from "@lib/catalog/card"
 
-import { addToCart } from "@lib/data/cart"
-
+import { addLineItem } from "@modules/cart/actions/mutations"
+import { useCart } from "@modules/cart/context/cart-provider"
 import { LocalizedLink } from "@modules/design/localized-link"
-import { notifyCartUpdated } from "@modules/layout/hooks/use-cart-count"
-import { cn } from "@lib/design/cn"
 
 /**
- * The catalogue card. The photograph fills a square well, the body is a white
- * surface for the name and price, and Add posts to the real cart.
+ * The catalogue card. The photograph fills a square well behind a pill badge,
+ * the name and price share a row, and Add is a full-width button that opens the
+ * cart drawer, because the drawer is the confirmation.
  */
 export function ProductCard({
   countryCode,
@@ -25,23 +25,22 @@ export function ProductCard({
   product: CardProduct
 }) {
   const [hover, setHover] = useState(false)
-  const [pending, startTransition] = useTransition()
+  const [busy, setBusy] = useState(false)
+  const { run, setDrawerOpen } = useCart()
 
-  const add = () => {
+  const add = async () => {
     if (!product.variantId) return
-    startTransition(async () => {
-      try {
-        await addToCart({
-          variantId: product.variantId!,
-          quantity: 1,
-          countryCode,
-        })
-        notifyCartUpdated()
-        toast("Added to cart", { description: product.title })
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not add to cart")
-      }
-    })
+    setBusy(true)
+    try {
+      await run(() =>
+        addLineItem({ variantId: product.variantId!, quantity: 1, countryCode })
+      )
+      setDrawerOpen(true)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not add to cart")
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -52,16 +51,20 @@ export function ProductCard({
     >
       <div
         className={cn(
-          "flex h-full flex-col overflow-hidden rounded-[14px] border bg-white transition-[box-shadow,border-color,transform] duration-300",
+          "flex h-full flex-col overflow-hidden rounded-[16px] border bg-white transition-[box-shadow,border-color,transform] duration-300",
           hover
             ? "-translate-y-1 border-kumkum-500/25 shadow-lit-hover"
             : "border-hairline-light shadow-lit"
         )}
       >
-        <LocalizedLink href={`/products/${product.handle}`} countryCode={countryCode} className="block">
-          <div className="relative aspect-square overflow-hidden bg-sandal-100">
+        <LocalizedLink
+          href={`/products/${product.handle}`}
+          countryCode={countryCode}
+          className="block"
+        >
+          <div className="crimson-velvet relative aspect-square overflow-hidden">
             {product.badge ? (
-              <span className="absolute left-3 top-3 z-10 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-medium text-kumkum-500 shadow-[0_1px_2px_rgb(42_17_19/0.12)] backdrop-blur-sm">
+              <span className="absolute left-3 top-3 z-10 rounded-full bg-white/95 px-3 py-1 text-[11.5px] font-medium text-clay-800 shadow-[0_1px_2px_rgb(42_17_19/0.12)]">
                 {product.badge}
               </span>
             ) : null}
@@ -77,47 +80,55 @@ export function ProductCard({
           </div>
         </LocalizedLink>
 
-        <div className="flex flex-1 flex-col p-3.5">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h3 className="line-clamp-2 font-display text-[16.5px] leading-tight text-clay-800">
-                <LocalizedLink
-                  href={`/products/${product.handle}`}
-                  countryCode={countryCode}
-                  className="transition-colors hover:text-kumkum-500"
-                >
-                  {product.title}
-                </LocalizedLink>
-              </h3>
-              <p className="mt-0.5 truncate text-[12px] text-clay-600">
-                {product.collectionTitle ?? ""}
-              </p>
-            </div>
-            <p className="num shrink-0 text-[14.5px] font-semibold text-clay-800">
+        <div className="flex flex-1 flex-col p-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <h3 className="min-w-0 font-display text-[19px] leading-tight text-clay-800">
+              <LocalizedLink
+                href={`/products/${product.handle}`}
+                countryCode={countryCode}
+                className="transition-colors hover:text-kumkum-500"
+              >
+                {product.title}
+              </LocalizedLink>
+            </h3>
+            <p className="num shrink-0 text-[15px] font-semibold text-clay-800">
               {formatMoney(product.pricePaise)}
             </p>
           </div>
 
-          <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+          <div className="mt-4 flex items-stretch gap-2">
             {!product.inStock ? (
-              <span className="text-[12px] text-clay-600">Out of stock</span>
+              <span className="flex h-10 flex-1 items-center justify-center rounded-[8px] border border-hairline-light text-[12.5px] text-clay-600">
+                Out of stock
+              </span>
             ) : (
               <button
                 type="button"
-                onClick={add}
-                disabled={pending}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-kumkum-500/30 px-3.5 text-[12.5px] font-medium text-kumkum-500 transition-colors hover:bg-kumkum-500 hover:text-white disabled:opacity-50"
+                onClick={() => void add()}
+                disabled={busy}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-[8px] bg-kumkum-500 text-[13px] font-semibold text-white transition-colors hover:bg-kumkum-700 disabled:opacity-60"
+                data-testid="product-card-add"
               >
-                <Plus size={13} strokeWidth={2} />
-                Add
+                <ShoppingBag size={14} strokeWidth={1.9} />
+                Add to cart
               </button>
             )}
             <LocalizedLink
               href={`/products/${product.handle}`}
               countryCode={countryCode}
-              className="text-[12px] text-clay-600 underline decoration-hairline-light underline-offset-2 transition-colors hover:text-clay-800"
+              aria-label={`View ${product.title}`}
+              className="grid size-10 shrink-0 place-items-center rounded-[8px] border border-hairline-light text-clay-800 transition-colors hover:border-clay-800/30 hover:bg-sandal-50"
+              data-testid="product-card-link"
             >
-              View
+              <svg viewBox="0 0 14 14" className="size-3.5" aria-hidden="true" fill="none">
+                <path
+                  d="M4 10L10 4M10 4H5M10 4v5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             </LocalizedLink>
           </div>
         </div>

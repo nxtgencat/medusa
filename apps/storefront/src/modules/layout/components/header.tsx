@@ -1,13 +1,13 @@
 "use client"
 
-import { usePathname } from "next/navigation"
 import { Menu, Search, ShoppingBag, User } from "lucide-react"
+import { usePathname } from "next/navigation"
 import { useEffect, useState } from "react"
 
 import { cn } from "@lib/design/cn"
 
+import { useCart } from "@modules/cart/context/cart-provider"
 import { LocalizedLink, LocalizedNavLink } from "@modules/design/localized-link"
-import { useCartCount } from "../hooks/use-cart-count"
 
 const primaryNav = [
   { label: "Shop", href: "/shop" },
@@ -21,17 +21,15 @@ const primaryNav = [
  */
 export function Header({
   countryCode,
-  initialCartCount,
   megaPanel,
 }: {
   countryCode: string
-  initialCartCount: number
   megaPanel?: React.ReactNode
 }) {
   const pathname = usePathname()
-  // The server renders the initial count; the hook keeps it current after a
-  // cart mutation without waiting for a full navigation.
-  const { count: cartCount } = useCartCount(initialCartCount)
+  // One snapshot drives the badge; the drawer reads the same one.
+  const { snapshot, setDrawerOpen } = useCart()
+  const cartCount = snapshot.count
   const [megaOpen, setMegaOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
 
@@ -128,7 +126,7 @@ export function Header({
 
             <button
               type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent("srishti:open-cart"))}
+              onClick={() => setDrawerOpen(true)}
               className="relative grid size-10 place-items-center rounded-full text-clay-600 transition-colors hover:bg-sandal-100 hover:text-clay-800"
               aria-label={`Cart, ${cartCount} ${cartCount === 1 ? "item" : "items"}`}
               data-testid="nav-cart-link"

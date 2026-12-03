@@ -70,7 +70,9 @@ export const cartView = async (): Promise<CartViewData | null> => {
     }
   })
 
-  const promotions = (cart.promotions ?? []).map((promotion) => ({
+  // A promotion deleted while a cart still references it comes back as null;
+  // the cart's own totals already account for it, so the label is skipped.
+  const promotions = (cart.promotions ?? []).filter(Boolean).map((promotion) => ({
     code: promotion.code ?? null,
     automatic: Boolean((promotion as { is_automatic?: boolean }).is_automatic),
   }))

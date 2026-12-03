@@ -46,16 +46,18 @@ export async function openFirstProduct(page: Page): Promise<string> {
   throw new Error("No in-stock product found in the catalogue")
 }
 
-/** Add one unit of the currently open product and confirm the cart accepted it. */
+/**
+ * Add one unit of the currently open product. The cart drawer is the success
+ * confirmation: a successful add opens it, and a failed add leaves it shut, so
+ * the drawer's visibility is what proves the line reached Medusa.
+ */
 export async function addCurrentProductToCart(page: Page) {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
   const add = page.getByTestId("add-product-button")
   await expect(add).toBeEnabled()
   await add.click()
 
-  // A failed add (for example insufficient inventory) also returns the button to
-  // its idle state, so the success toast is what proves the line reached Medusa.
-  await expect(page.getByText("Added to cart")).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByTestId("cart-drawer")).toBeVisible({ timeout: 20_000 })
   await expect(add).toBeEnabled({ timeout: 20_000 })
 }
 

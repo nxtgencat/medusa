@@ -88,7 +88,7 @@ function OrderSummary({
   const total = Math.round((cart.total ?? 0) * 100)
   const subtotal = Math.round((cart.item_subtotal ?? 0) * 100)
   const method = cart.shipping_methods?.[0]
-  const promotions = (cart.promotions ?? []).map((promotion) => ({
+  const promotions = (cart.promotions ?? []).filter(Boolean).map((promotion) => ({
     code: promotion.code ?? null,
     automatic: Boolean((promotion as { is_automatic?: boolean }).is_automatic),
   }))

@@ -1,19 +1,18 @@
 "use client"
 
 import { ChevronRight, Heart, PackageCheck, ShoppingBag } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
 
 import { brand, formatMoney } from "@lib/brand"
 import type { ProductDetail } from "@lib/catalog/detail"
 
-import { addToCart } from "@lib/data/cart"
-
+import { addLineItem } from "@modules/cart/actions/mutations"
+import { useCart } from "@modules/cart/context/cart-provider"
 import { Accordion, AccordionItem } from "@modules/design/accordion"
 import { Badge } from "@modules/design/badge"
 import { Button } from "@modules/design/button"
 import { LocalizedLink } from "@modules/design/localized-link"
-import { notifyCartUpdated } from "@modules/layout/hooks/use-cart-count"
 import { QuantityStepper } from "@modules/design/quantity-stepper"
 
 /**
@@ -28,19 +27,22 @@ export function ProductPurchase({
   product: ProductDetail
 }) {
   const [quantity, setQuantity] = useState(1)
-  const [pending, startTransition] = useTransition()
+  const [busy, setBusy] = useState(false)
+  const { run, setDrawerOpen } = useCart()
 
-  const add = () => {
+  const add = async () => {
     if (!product.variantId || !product.inStock) return
-    startTransition(async () => {
-      try {
-        await addToCart({ variantId: product.variantId!, quantity, countryCode })
-        notifyCartUpdated()
-        toast("Added to cart", { description: product.title })
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not add to cart")
-      }
-    })
+    setBusy(true)
+    try {
+      await run(() =>
+        addLineItem({ variantId: product.variantId!, quantity, countryCode })
+      )
+      setDrawerOpen(true)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not add to cart")
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -114,7 +116,7 @@ export function ProductPurchase({
           onChange={setQuantity}
           max={Math.max(1, product.stock)}
           label={`quantity of ${product.title}`}
-          disabled={!product.inStock || pending}
+          disabled={!product.inStock || busy}
         />
         {!product.inStock ? (
           <Button variant="light-outline" className="flex-1" disabled>
@@ -124,8 +126,8 @@ export function ProductPurchase({
           <Button
             variant="light"
             className="min-w-[190px] flex-1"
-            onClick={add}
-            disabled={pending}
+            onClick={() => void add()}
+            disabled={busy}
             data-testid="add-product-button"
           >
             <ShoppingBag size={15} strokeWidth={1.9} />

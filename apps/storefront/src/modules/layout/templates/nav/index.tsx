@@ -1,30 +1,29 @@
-import { cartItemCount } from "@lib/data/cart-count"
-import { drawerCart } from "@lib/data/drawer-cart"
+import { cartSnapshot } from "@lib/data/cart-snapshot"
 
-import { AnnouncementBar } from "@modules/layout/components/announcement-bar"
-import { CartDrawer } from "@modules/layout/components/cart-drawer"
-import { Header } from "@modules/layout/components/header"
 import { MegaPanel } from "@modules/layout/components/mega-panel"
-import { SearchModal } from "@modules/layout/components/search-modal"
+import { StoreShell } from "@modules/layout/templates/store-shell"
 
 /**
- * The store shell shared by every main page group: announcement, header with
- * its mega panel, the cart drawer and the search modal. Cart data is read once
- * here so the badge and the drawer cannot disagree.
+ * The store shell shared by every main page group. The cart is read once here,
+ * on the server; the shell hands that one snapshot to the header, the drawer
+ * and the page's Add buttons, so they cannot disagree.
  */
-export default async function Nav({ countryCode }: { countryCode: string }) {
-  const [cart, count] = await Promise.all([drawerCart(), cartItemCount()])
+export default async function Nav({
+  countryCode,
+  children,
+}: {
+  countryCode: string
+  children: React.ReactNode
+}) {
+  const initial = await cartSnapshot()
 
   return (
-    <>
-      <AnnouncementBar countryCode={countryCode} />
-      <Header
-        countryCode={countryCode}
-        initialCartCount={count}
-        megaPanel={<MegaPanel countryCode={countryCode} />}
-      />
-      <CartDrawer countryCode={countryCode} cart={cart} />
-      <SearchModal countryCode={countryCode} />
-    </>
+    <StoreShell
+      countryCode={countryCode}
+      initial={initial}
+      megaPanel={<MegaPanel countryCode={countryCode} />}
+    >
+      {children}
+    </StoreShell>
   )
 }

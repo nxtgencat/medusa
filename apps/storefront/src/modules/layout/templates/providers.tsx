@@ -3,8 +3,9 @@ import Footer from "@modules/layout/templates/footer"
 import Nav from "@modules/layout/templates/nav"
 
 /**
- * Outermost providers for every main page. Toasts live here so both the cart
- * and the account pages can raise them.
+ * Outermost providers for every main page. The nav owns the cart provider, so
+ * it receives the page as children; the footer is outside it because nothing
+ * there adds to the cart.
  */
 export default async function MainProviders({
   children,
@@ -15,10 +16,7 @@ export default async function MainProviders({
 }) {
   return (
     <>
-      <Nav countryCode={countryCode} />
-      <main id="main" className="flex-1">
-        {children}
-      </main>
+      <Nav countryCode={countryCode}>{children}</Nav>
       <Footer countryCode={countryCode} />
       <Toaster />
     </>
