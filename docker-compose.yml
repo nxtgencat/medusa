@@ -1,0 +1,40 @@
+# Object storage for product photographs and invoice PDFs.
+#
+# RustFS is S3-compatible, so Medusa's file-s3 provider talks to it unchanged
+# and a deployment can point the same environment variables at a real bucket.
+#
+#   docker compose up -d rustfs
+#   cd apps/backend && pnpm exec medusa exec ./src/scripts/create-bucket.ts
+#
+# Ports are 9100/9101 rather than RustFS's default 9000/9001 because Medusa's
+# API already owns 9000.
+services:
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: srishti-rustfs
+    ports:
+      - "9100:9000" # S3 API
+      - "9101:9001" # console
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:-rustfsadmin}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:-rustfsadmin}
+    volumes:
+      - rustfs-data:/data
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  rustfs-data:

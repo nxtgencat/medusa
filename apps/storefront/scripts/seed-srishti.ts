@@ -276,10 +276,6 @@ const PRODUCTS: ProductSeed[] = [
   },
 ]
 
-/** Public URL of a product photograph. Files are served by the storefront. */
-const publicUrl = (relativePath: string) =>
-  `${process.env.STOREFRONT_URL || "http://localhost:8000"}${relativePath}`
-
 const requireEnv = (name: string, value: string | undefined) => {
   if (!value) {
     throw new Error(
@@ -441,12 +437,55 @@ async function main() {
     }
   }
 
+/**
+ * Upload one photograph through Medusa's File Module and return its stored URL.
+ *
+ * The bytes belong in the catalogue, not in the storefront repository: a
+ * product that points at `/media/...` breaks the moment the front end is
+ * deployed without that folder, and the admin cannot replace the picture.
+ *
+ * Medusa's upload route takes multipart with the field name `files`; a JSON
+ * base64 body is rejected as "request entity too large".
+ */
+const uploadImage = async (absolutePath: string, handle: string): Promise<string> => {
+  const bytes = await fs.promises.readFile(absolutePath)
+  const form = new FormData()
+  form.append("files", new Blob([bytes], { type: "image/jpeg" }), `${handle}.jpg`)
+
+  const response = await fetch(`${BACKEND}/admin/uploads`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+    body: form,
+  })
+
+  if (!response.ok) {
+    const text = await response.text()
+    throw new Error(
+      `Image upload failed for ${handle} (${response.status}): ${text.slice(0, 300)}. ` +
+        "Is the object store running and the bucket created?"
+    )
+  }
+
+  const { files } = (await response.json()) as { files?: { url?: string }[] }
+  const url = files?.[0]?.url
+
+  if (!url) {
+    throw new Error(`Image upload for ${handle} returned no URL`)
+  }
+
+  return url
+}
+
   for (const seed of PRODUCTS) {
-    const imagePath = `/media/products/${seed.handle}.jpg`
     const absoluteImage = path.join(PUBLIC_DIR, "media", "products", `${seed.handle}.jpg`)
     if (!fs.existsSync(absoluteImage)) {
       throw new Error(`Missing product photograph: ${absoluteImage}`)
     }
+
+    // Uploaded on every run: Medusa stores a content-addressed name, so a
+    // re-run with an edited photograph produces a new URL rather than a stale
+    // cache hit, and an unreachable bucket stops the seed here.
+    const imageUrl = await uploadImage(absoluteImage, seed.handle)
 
     const metadata = {
       subtitle: seed.subtitle ?? "",
@@ -475,7 +514,7 @@ async function main() {
       shipping_profile_id: shippingProfileId,
       sales_channels: [{ id: salesChannelId }],
       metadata,
-      images: [{ url: publicUrl(imagePath) }],
+      images: [{ url: imageUrl }],
       options: [{ title: optionTitle, values: [optionValue] }],
       variants: [
         {
@@ -495,14 +534,21 @@ async function main() {
     if (productId) {
       // Options are create-time only in Medusa 2.16+: an update that includes
       // `options` is rejected. Variant options are left untouched on re-runs.
+      //
+      // `thumbnail` is set explicitly because an update ignores `images`, so a
+      // product that was seeded before the bucket existed would keep its old
+      // local-disk URL forever.
       const { options: _options, variants: _variants, ...updateBody } = body
-      await call("POST", `/admin/products/${productId}`, updateBody)
+      await call("POST", `/admin/products/${productId}`, {
+        ...updateBody,
+        thumbnail: imageUrl,
+      })
       await syncVariant(productId, seed)
     } else {
       const created = await call<{ product: { id: string } }>(
         "POST",
         "/admin/products",
-        body
+        { ...body, thumbnail: imageUrl }
       )
       productId = created.product.id
       await syncVariant(productId, seed)

@@ -39,3 +39,5 @@ Task 4: Ruling: the threshold is a promotion rule on item_subtotal, not an appli
 Task 4: complete (offers module + all eight surfaces; 5 e2e tests, 2 integration tests pass)
 Task 5: complete (embargo message names PIN + Delhivery; e2e passes against live API)
 Task 6: complete (header sticky on 7 routes, computed position verified)
+Task 7: complete (12/12 images in RustFS via Medusa upload; bytes verified identical; compose service added)
+Task 7: Ruling: Medusa ignores images[] on product update, so the seed must send thumbnail explicitly. Without it a re-seed leaves the old local-disk URL. Cost if wrong: none, verified 12/12 on_rustfs.
