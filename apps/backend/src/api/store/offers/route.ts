@@ -1,5 +1,5 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { Modules } from "@medusajs/framework/utils"
+import { Modules, PromotionStatus } from "@medusajs/framework/utils"
 
 /**
  * The store's offers, read from the promotion module.
@@ -54,7 +54,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const promotionService = req.scope.resolve(Modules.PROMOTION)
 
   const promotions = (await promotionService.listPromotions(
-    { status: "active" },
+    { status: [PromotionStatus.ACTIVE] },
     { relations: ["application_method", "rules", "rules.values"] }
   )) as unknown as Promotion[]
 

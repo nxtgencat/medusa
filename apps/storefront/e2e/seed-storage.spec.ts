@@ -23,12 +23,14 @@ test("the seed refuses to create products when storage is down", async () => {
     S3_FILE_URL: "http://localhost:9199/srishti-media",
   }
 
-  const result = await run("pnpm", ["exec", "tsx", SEED], {
+  const result = (await run("pnpm", ["exec", "tsx", SEED], {
     cwd: path.resolve(__dirname, ".."),
     env,
     timeout: 120_000,
-  }).catch((error: { code?: number; stdout?: string; stderr?: string }) => error)
+  }).catch((error: unknown) => error)) as { code?: number | null }
 
-  expect(result).toBeTruthy()
+  // A non-zero exit is the contract: the seed stopped rather than writing a
+  // product whose photograph could not be stored.
+  expect(result.code).toBeTruthy()
   expect(result.code).not.toBe(0)
 })

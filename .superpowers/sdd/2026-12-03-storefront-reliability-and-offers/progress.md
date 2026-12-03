@@ -41,3 +41,8 @@ Task 5: complete (embargo message names PIN + Delhivery; e2e passes against live
 Task 6: complete (header sticky on 7 routes, computed position verified)
 Task 7: complete (12/12 images in RustFS via Medusa upload; bytes verified identical; compose service added)
 Task 7: Ruling: Medusa ignores images[] on product update, so the seed must send thumbnail explicitly. Without it a re-seed leaves the old local-disk URL. Cost if wrong: none, verified 12/12 on_rustfs.
+Task 8a: complete (manual reset: 12 products, 4 collections, 0 carts, 0 customers, 1 promotion, 12/12 RustFS)
+Task 8: Ruling: the reset script must start the backend itself, because reading the publishable key after a wipe needs a live Admin API; it stops the backend again on exit. Also requires a prior 'medusa build' for the admin bundle. Cost if wrong: a reset leaves no server running, which is what the user wants anyway.
+Task 8: complete (reset runnable in one command; 12 products, 4 collections, 0 carts, 0 customers, 1 promotion, 12/12 RustFS)
+Task 8b: complete (apparel removed from initial-data-seed; db:migrate creates no products)
+Task 8: Ruling: the publishable key is read from the database, not the Admin API, so no server must be running mid-reset; medusa exec steps run before the dev server boots because they rewrite .medusa and the watcher restarts on it. Cost if wrong: none, verified by a full second run.
