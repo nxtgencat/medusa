@@ -41,10 +41,19 @@ ENV NODE_ENV=production \
 
 COPY --from=build /server/node_modules ./node_modules
 COPY --from=build /server/apps/backend/node_modules ./apps/backend/node_modules
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+# The built server plus everything Medusa reads at boot: tsconfig.json for the
+# config's TypeScript compile, and the app's package.json for its entry points.
 COPY --from=build /server/apps/backend/.medusa ./apps/backend/.medusa
+COPY --from=build /server/apps/backend/src ./apps/backend/src
+COPY --from=build /server/apps/backend/tsconfig.json ./apps/backend/tsconfig.json
 COPY --from=build /server/apps/backend/package.json ./apps/backend/package.json
 COPY --from=build /server/apps/backend/medusa-config.ts ./apps/backend/medusa-config.ts
-COPY --from=build /server/apps/backend/src ./apps/backend/src
+
+# The entrypoint itself. Copied from the build context, not from the built app,
+# because it lives at the repository root.
+COPY start-prod.sh ./start-prod.sh
+RUN chmod +x ./start-prod.sh
 
 WORKDIR /server/apps/backend
 

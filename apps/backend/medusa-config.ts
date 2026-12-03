@@ -15,7 +15,6 @@ const REDIS_URL = process.env.REDIS_URL
  * refuses an SSL handshake from a container that has none. This applies only
  * to development: Cloud sets NODE_ENV=production and keeps its own TLS.
  */
-const isDev = process.env.NODE_ENV === 'development'
 
 /**
  * Env values arrive as strings; a malformed one would otherwise reach
@@ -31,12 +30,27 @@ function numberFromEnv(value: string | undefined, fallback: number): number {
 module.exports = defineConfig({
   projectConfig: {
     databaseUrl: process.env.DATABASE_URL,
-    databaseDriverOptions: isDev
-      ? {
-          ssl: false,
-          sslmode: 'disable',
-        }
-      : undefined,
+    /*
+     * Database TLS.
+     *
+     * A Postgres container on a private network usually has no certificate,
+     * and Medusa's default handshake then fails with "Could not connect to the
+     * database ... an SSL configuration issue". A managed database (Cloud, RDS,
+     * Neon) does require TLS.
+     *
+     *   DATABASE_SSL=disable  no TLS, database on the same private network
+     *   DATABASE_SSL=require  TLS required, the default
+     */
+    databaseDriverOptions:
+      (process.env.DATABASE_SSL ?? 'require') === 'disable'
+        ? {
+            ssl: false,
+            sslmode: 'disable',
+          }
+        : {
+            ssl: { rejectUnauthorized: false },
+            sslmode: 'require',
+          },
     redisUrl: REDIS_URL,
     http: {
       storeCors: process.env.STORE_CORS!,
@@ -50,19 +64,25 @@ module.exports = defineConfig({
     {
       resolve: '@medusajs/medusa/payment',
       options: {
-        providers: [
-          {
-            resolve: './src/modules/cashfree',
-            id: 'cashfree',
-            options: {
-              environment: process.env.CASHFREE_ENVIRONMENT ?? 'sandbox',
-              clientId: process.env.CASHFREE_CLIENT_ID,
-              clientSecret: process.env.CASHFREE_CLIENT_SECRET,
-              returnUrl: process.env.CASHFREE_RETURN_URL,
-              webhookUrl: process.env.CASHFREE_WEBHOOK_URL,
-            },
-          },
-        ],
+        // Cashfree's provider validates its own options and throws at boot when
+        // the keys are missing, which would stop the server. A deployment
+        // without them runs with no online payment method, and the storefront
+        // hides the provider at checkout.
+        providers: process.env.CASHFREE_CLIENT_ID
+          ? [
+              {
+                resolve: './src/modules/cashfree',
+                id: 'cashfree',
+                options: {
+                  environment: process.env.CASHFREE_ENVIRONMENT ?? 'sandbox',
+                  clientId: process.env.CASHFREE_CLIENT_ID,
+                  clientSecret: process.env.CASHFREE_CLIENT_SECRET,
+                  returnUrl: process.env.CASHFREE_RETURN_URL,
+                  webhookUrl: process.env.CASHFREE_WEBHOOK_URL,
+                },
+              },
+            ]
+          : [],
       },
     },
     {
@@ -75,13 +95,21 @@ module.exports = defineConfig({
             resolve: '@medusajs/medusa/fulfillment-manual',
             id: 'manual',
           },
-          {
-            resolve: './src/modules/delhivery',
-            id: 'delhivery',
-            options: {
-              token: process.env.DELHIVERY_TOKEN,
-              baseUrl: process.env.DELHIVERY_BASE_URL,
-              originPin: process.env.DELHIVERY_PICKUP_PINCODE,
+          // Delhivery needs a token to boot: its provider validates the option
+          // and throws when it is empty, which would stop the whole server.
+          // A deployment without the credential still needs to run (staging, a
+          // first boot before keys arrive), so the provider is registered only
+          // when it can actually quote.
+          ...(process.env.DELHIVERY_TOKEN
+            ? [
+                {
+                  resolve: './src/modules/delhivery',
+                  id: 'delhivery',
+                  options: {
+                    token: process.env.DELHIVERY_TOKEN,
+                    baseUrl:
+                      process.env.DELHIVERY_BASE_URL ?? 'https://track.delhivery.com',
+                    originPin: process.env.DELHIVERY_PICKUP_PINCODE ?? '518002',
               // The fallbacks are carrier-equivalent figures, not the retail
               // price: packaging and the x9 rounding are applied to them too,
               // so an outage quotes 99 / 199 rather than a different shape of
@@ -121,9 +149,11 @@ module.exports = defineConfig({
                 process.env.DELHIVERY_MAX_EXPRESS_AMOUNT,
                 799
               ),
-            },
-          },
-        ],
+                  },
+                },
+              ]
+            : []),
+          ],
       },
     },
     {
@@ -132,20 +162,29 @@ module.exports = defineConfig({
         providers: [
           // Swapping the transport (Resend, Postmark, SES, a mail catcher) is a
           // change to these options only; the subscribers and templates stay.
-          {
-            resolve: './src/modules/notification-smtp',
-            id: 'smtp',
-            options: {
-              channels: ['email'],
-              host: process.env.SMTP_HOST,
-              port: numberFromEnv(process.env.SMTP_PORT, 587),
-              secure: process.env.SMTP_SECURE === 'true',
-              user: process.env.SMTP_USER,
-              pass: process.env.SMTP_PASS,
-              from: process.env.SMTP_FROM,
-              replyTo: process.env.SMTP_REPLY_TO,
-            },
-          },
+          //
+          // The SMTP provider validates its host and throws at boot without
+          // one. A deployment before the mailbox is ready still needs to run,
+          // so it is registered only when a host is set; without it, order
+          // emails are skipped and everything else works.
+          ...(process.env.SMTP_HOST
+            ? [
+                {
+                  resolve: './src/modules/notification-smtp',
+                  id: 'smtp',
+                  options: {
+                    channels: ['email'],
+                    host: process.env.SMTP_HOST,
+                    port: numberFromEnv(process.env.SMTP_PORT, 587),
+                    secure: process.env.SMTP_SECURE === 'true',
+                    user: process.env.SMTP_USER,
+                    pass: process.env.SMTP_PASS,
+                    from: process.env.SMTP_FROM,
+                    replyTo: process.env.SMTP_REPLY_TO,
+                  },
+                },
+              ]
+            : []),
           // The admin panel's own feed notifications still need a provider.
           {
             resolve: '@medusajs/medusa/notification-local',

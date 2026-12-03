@@ -182,7 +182,12 @@ export default async function initial_data_seed({
           name: "India",
           currency_code: CURRENCY_CODE,
           countries: [COUNTRY_CODE],
-          payment_providers: ["pp_system_default", "pp_cashfree_cashfree"],
+          // Cashfree is only registered when its keys are set, and naming a
+          // provider that is not registered fails the migration. The manual
+          // provider is always there.
+          payment_providers: process.env.CASHFREE_CLIENT_ID
+            ? ["pp_system_default", "pp_cashfree_cashfree"]
+            : ["pp_system_default"],
           metadata: DEFAULT_REGION_STORE_POLICIES,
         },
       ],
@@ -233,17 +238,20 @@ export default async function initial_data_seed({
     },
   });
 
-  // Delhivery is registered at boot by the fulfillment module, so the row
+  // Delhivery is registered at boot only when its token is set, so the row
   // exists before the seed runs; linking it to the warehouse is what allows a
-  // Delhivery shipping option to be used from this location.
-  await link.create({
-    [Modules.STOCK_LOCATION]: {
-      stock_location_id: stockLocation.id,
-    },
-    [Modules.FULFILLMENT]: {
-      fulfillment_provider_id: DELHIVERY_PROVIDER_ID,
-    },
-  });
+  // Delhivery shipping option to be used from this location. A deployment
+  // without the token must not reference a provider that is not registered.
+  if (process.env.DELHIVERY_TOKEN) {
+    await link.create({
+      [Modules.STOCK_LOCATION]: {
+        stock_location_id: stockLocation.id,
+      },
+      [Modules.FULFILLMENT]: {
+        fulfillment_provider_id: DELHIVERY_PROVIDER_ID,
+      },
+    });
+  }
 
   logger.info("Seeding fulfillment data...");
   // This is created by a migration script in core.
@@ -278,60 +286,63 @@ export default async function initial_data_seed({
     },
   });
 
-  await createShippingOptionsWorkflow(container).run({
-    input: [
-      {
-        name: DELHIVERY_SURFACE.name,
-        price_type: "calculated",
-        provider_id: DELHIVERY_PROVIDER_ID,
-        service_zone_id: fulfillmentSet.service_zones[0].id,
-        shipping_profile_id: shippingProfile.id,
-        data: { md: DELHIVERY_SURFACE.mode },
-        type: {
-          label: DELHIVERY_SURFACE.typeLabel,
-          description: DELHIVERY_SURFACE.description,
-          code: DELHIVERY_SURFACE.code,
+  // Delhivery's shipping options exist only when the provider is registered.
+  if (process.env.DELHIVERY_TOKEN) {
+    await createShippingOptionsWorkflow(container).run({
+      input: [
+        {
+          name: DELHIVERY_SURFACE.name,
+          price_type: "calculated",
+          provider_id: DELHIVERY_PROVIDER_ID,
+          service_zone_id: fulfillmentSet.service_zones[0].id,
+          shipping_profile_id: shippingProfile.id,
+          data: { md: DELHIVERY_SURFACE.mode },
+          type: {
+            label: DELHIVERY_SURFACE.typeLabel,
+            description: DELHIVERY_SURFACE.description,
+            code: DELHIVERY_SURFACE.code,
+          },
+          rules: [
+            {
+              attribute: "enabled_in_store",
+              value: "true",
+              operator: "eq",
+            },
+            {
+              attribute: "is_return",
+              value: "false",
+              operator: "eq",
+            },
+          ],
         },
-        rules: [
-          {
-            attribute: "enabled_in_store",
-            value: "true",
-            operator: "eq",
+        {
+          name: DELHIVERY_EXPRESS.name,
+          price_type: "calculated",
+          provider_id: DELHIVERY_PROVIDER_ID,
+          service_zone_id: fulfillmentSet.service_zones[0].id,
+          shipping_profile_id: shippingProfile.id,
+          data: { md: DELHIVERY_EXPRESS.mode },
+          type: {
+            label: DELHIVERY_EXPRESS.typeLabel,
+            description: DELHIVERY_EXPRESS.description,
+            code: DELHIVERY_EXPRESS.code,
           },
-          {
-            attribute: "is_return",
-            value: "false",
-            operator: "eq",
-          },
-        ],
-      },
-      {
-        name: DELHIVERY_EXPRESS.name,
-        price_type: "calculated",
-        provider_id: DELHIVERY_PROVIDER_ID,
-        service_zone_id: fulfillmentSet.service_zones[0].id,
-        shipping_profile_id: shippingProfile.id,
-        data: { md: DELHIVERY_EXPRESS.mode },
-        type: {
-          label: DELHIVERY_EXPRESS.typeLabel,
-          description: DELHIVERY_EXPRESS.description,
-          code: DELHIVERY_EXPRESS.code,
+          rules: [
+            {
+              attribute: "enabled_in_store",
+              value: "true",
+              operator: "eq",
+            },
+            {
+              attribute: "is_return",
+              value: "false",
+              operator: "eq",
+            },
+          ],
         },
-        rules: [
-          {
-            attribute: "enabled_in_store",
-            value: "true",
-            operator: "eq",
-          },
-          {
-            attribute: "is_return",
-            value: "false",
-            operator: "eq",
-          },
-        ],
-      },
-    ],
-  });
+      ],
+    });
+  }
   logger.info("Finished seeding fulfillment data.");
 
   await linkSalesChannelsToStockLocationWorkflow(container).run({

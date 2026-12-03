@@ -55,6 +55,9 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      # The database runs in this compose network without TLS. Set to 'require'
+      # when pointing DATABASE_URL at a managed database.
+      DATABASE_SSL: ${DATABASE_SSL:-disable}
       REDIS_URL: redis://redis:6379
       # Passed through explicitly so the app never falls back to a localhost
       # default that only works in a developer's terminal.

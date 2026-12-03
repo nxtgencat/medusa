@@ -93,6 +93,8 @@ services:
     environment:
       NODE_ENV: development
       DATABASE_URL: postgres://medusa:medusa@postgres:5432/medusa-store
+      # The database is a container on this private network with no TLS.
+      DATABASE_SSL: disable
       REDIS_URL: redis://redis:6379
       # Object storage, reached by service name inside the network and by the
       # published port from a browser.
