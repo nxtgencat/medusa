@@ -28,8 +28,11 @@ echo "==> Store identity, region, channel, Kurnool location"
 pnpm exec medusa exec ./src/scripts/bootstrap-store.ts
 
 echo "==> Bucket"
+# Only a self-hosted bucket needs creating. With a managed provider the bucket
+# already exists and its credentials may not be set yet on a first deploy; a
+# failure here must not stop the store from being seeded.
 pnpm exec medusa exec ./src/scripts/create-bucket.ts || \
-  echo "    (skipped: bucket is managed outside this stack)"
+  echo "    (skipped: bucket is managed outside this stack, or S3_* is not set yet)"
 
 echo "==> Free delivery over 2000"
 pnpm exec medusa exec ./src/scripts/install-free-shipping.ts

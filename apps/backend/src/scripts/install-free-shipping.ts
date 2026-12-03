@@ -26,8 +26,18 @@ export default async function installFreeShipping({
 }) {
   const logger = container.resolve("logger")
   const promotionService = container.resolve(Modules.PROMOTION)
+  const fulfillmentService = container.resolve(Modules.FULFILLMENT)
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
 
+  /*
+   * The "Standard" option type is created by the starter seed together with its
+   * shipping options. A deployment that never ran that seed — or whose options
+   * were built by hand in the admin — has none, and looking it up returned an
+   * error that stopped the whole setup before the catalogue was written.
+   *
+   * Upsert makes this step work on any database: it finds the type or creates
+   * it, and the promotion can then scope its discount to it.
+   */
   const [standardType] = (
     await query.graph({
       entity: "shipping_option_type",
@@ -36,10 +46,18 @@ export default async function installFreeShipping({
     })
   ).data as { id: string; label: string }[]
 
-  if (!standardType?.id) {
-    throw new Error(
-      "No shipping option type labelled Standard; create it before installing the offer"
-    )
+  const standardTypeId =
+    standardType?.id ??
+    (
+      await fulfillmentService.upsertShippingOptionTypes({
+        label: "Standard",
+        description: "Standard delivery",
+        code: "standard",
+      })
+    ).id
+
+  if (!standardType) {
+    logger.info('created shipping option type "Standard"')
   }
 
   const [existing] = await promotionService.listPromotions(
@@ -80,7 +98,7 @@ export default async function installFreeShipping({
       {
         attribute: "shipping_methods.shipping_option.shipping_option_type_id",
         operator: "eq",
-        values: [standardType.id],
+        values: [standardTypeId],
       },
     ] as never)
 
@@ -105,7 +123,7 @@ export default async function installFreeShipping({
         {
           attribute: "shipping_methods.shipping_option.shipping_option_type_id",
           operator: "eq",
-          values: [standardType.id],
+          values: [standardTypeId],
         },
       ],
     },

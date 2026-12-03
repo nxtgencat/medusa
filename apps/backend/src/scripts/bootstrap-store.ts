@@ -116,6 +116,30 @@ export default async function bootstrapStore({ container }: { container: MedusaC
     }))
   logger.info(`location: "${location.name}"`)
 
+  /*
+   * A location the studio does not ship from is not harmless: it appears in the
+   * admin, and inventory assigned to it is stock nobody can sell. The starter
+   * seed created a Hyderabad warehouse, which is the wrong city for this store.
+   * Removing it here makes a redeploy converge on one location instead of
+   * accumulating them.
+   */
+  const stale = await stockLocationService.listStockLocations({
+    name: ["Hyderabad Warehouse"],
+  })
+
+  for (const locationToRemove of stale) {
+    try {
+      await stockLocationService.deleteStockLocations(locationToRemove.id)
+      logger.info(`location: removed "${locationToRemove.name}"`)
+    } catch {
+      // It still has stock or fulfilments attached. Leaving it is correct;
+      // deleting would take inventory with it.
+      logger.warn(
+        `location: "${locationToRemove.name}" still has stock, left in place`
+      )
+    }
+  }
+
   // 5. A publishable key linked to the channel, for the storefront to read the
   //    catalogue. Reused when one exists so a redeploy does not pile them up.
   const keys = await apiKeyService.listApiKeys({ type: "publishable" }, { take: 1 })

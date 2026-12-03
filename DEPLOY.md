@@ -51,6 +51,24 @@ It creates:
 
 Every step is idempotent, so a redeploy re-runs it harmlessly.
 
+**What a redeploy does, precisely:**
+
+| | Result |
+| --- | --- |
+| Products | Matched by handle. Existing ones are updated, never duplicated. |
+| Collections, region, channel, location, promotion, key | Found by name or code, reused. |
+| Admin user | Found by email; the password is set to the environment value. |
+| Invoice settings | Overwritten with the same values. |
+| Product photographs | **Reused, not re-uploaded.** A product that already has a thumbnail keeps it. |
+| Customer accounts and orders | Untouched. Setup never deletes commerce data. |
+
+Verified by running setup twice and comparing: 12 products, 4 collections, 1
+region, 1 promotion, 1 key, 1 user, 12 variants — identical before and after.
+
+The catalogue seed writes a product only when its handle is missing, and it
+refuses to create a product whose photograph cannot be stored. To force a fresh
+photograph, delete that product's thumbnail in the admin and redeploy.
+
 **The publishable key needs no step.** The storefront fetches it from the
 backend at run time, so there is no key to copy and no second deploy.
 

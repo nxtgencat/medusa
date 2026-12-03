@@ -502,10 +502,25 @@ const uploadImage = async (absolutePath: string, handle: string): Promise<string
       throw new Error(`Missing product photograph: ${absoluteImage}`)
     }
 
-    // Uploaded on every run: Medusa stores a content-addressed name, so a
-    // re-run with an edited photograph produces a new URL rather than a stale
-    // cache hit, and an unreachable bucket stops the seed here.
-    const imageUrl = await uploadImage(absoluteImage, seed.handle)
+    const search = await call<{
+      products: { id: string; handle: string; thumbnail?: string | null }[]
+    }>("GET", `/admin/products?handle=${encodeURIComponent(seed.handle)}`)
+
+    const existing = search.products[0]
+
+    /*
+     * Upload only when the product has no photograph yet.
+     *
+     * Medusa names an upload after its content hash, so uploading the same file
+     * again stores a second object and leaves the first orphaned. A redeploy
+     * would grow the bucket by every product image each time. Reusing the
+     * stored URL keeps the bucket flat; delete the product's thumbnail in the
+     * admin to force a fresh upload.
+     */
+    const imageUrl =
+      existing?.thumbnail && existing.thumbnail.startsWith("http")
+        ? existing.thumbnail
+        : await uploadImage(absoluteImage, seed.handle)
 
     const metadata = {
       subtitle: seed.subtitle ?? "",
@@ -519,12 +534,7 @@ const uploadImage = async (absolutePath: string, handle: string): Promise<string
       heroOrder: seed.heroOrder ? String(seed.heroOrder) : "",
     }
 
-    const search = await call<{ products: { id: string; handle: string }[] }>(
-      "GET",
-      `/admin/products?handle=${encodeURIComponent(seed.handle)}`
-    )
-
-    let productId = search.products[0]?.id
+    let productId = existing?.id
     const body = {
       title: seed.title,
       handle: seed.handle,
