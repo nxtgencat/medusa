@@ -141,7 +141,7 @@ export default async function bootstrapStore({ container }: { container: MedusaC
        * location". The link has no cascade, so it has to be removed here.
        */
       const links = await query.graph({
-        entity: "sales_channel_stock_location",
+        entity: "sales_channel_location",
         fields: ["sales_channel_id", "stock_location_id"],
         filters: { stock_location_id: locationToRemove.id },
       })
@@ -170,14 +170,82 @@ export default async function bootstrapStore({ container }: { container: MedusaC
   }
 
   /*
+   * Remove links that point at a location which no longer exists.
+   *
+   * The link module has no cascade: deleting a stock location leaves behind
+   * every link that referenced it. Those rows are not inert. The module also
+   * enforces that a location holds at most one link of each kind, so an orphan
+   * occupies the slot and a real link cannot be created — it fails with
+   * "Cannot create multiple links between 'stock_location' and 'fulfillment'".
+   *
+   * The stale links are dismissed through the link service itself, one pair at
+   * a time, so the same API that created them removes them.
+   */
+  const knownLocations = await stockLocationService.listStockLocations({})
+  const liveLocationIds = new Set(knownLocations.map((entry) => entry.id))
+
+  const linkTables = [
+    {
+      entity: "sales_channel_location",
+      pairs: ["sales_channel_id", "stock_location_id"] as const,
+    },
+    {
+      entity: "location_fulfillment_set",
+      pairs: ["fulfillment_set_id", "stock_location_id"] as const,
+    },
+    {
+      entity: "location_fulfillment_provider",
+      pairs: ["fulfillment_provider_id", "stock_location_id"] as const,
+    },
+  ] as const
+
+  for (const { entity, pairs } of linkTables) {
+    const [otherKey, locationKey] = pairs
+
+    const rows = await query.graph({
+      entity,
+      fields: [otherKey, locationKey],
+    })
+
+    for (const row of rows.data as unknown as Array<
+      Record<string, string | undefined>
+    >) {
+      const locationId = row[locationKey]
+      const otherId = row[otherKey]
+
+      if (!locationId || !otherId || liveLocationIds.has(locationId)) continue
+
+      // Each link is a pair of module records; dismissing it needs both halves.
+      if (entity === "sales_channel_location") {
+        await remoteLink.dismiss({
+          [Modules.SALES_CHANNEL]: { sales_channel_id: otherId },
+          [Modules.STOCK_LOCATION]: { stock_location_id: locationId },
+        })
+      } else if (entity === "location_fulfillment_set") {
+        await remoteLink.dismiss({
+          [Modules.STOCK_LOCATION]: { stock_location_id: locationId },
+          [Modules.FULFILLMENT]: { fulfillment_set_id: otherId },
+        })
+      } else {
+        await remoteLink.dismiss({
+          [Modules.STOCK_LOCATION]: { stock_location_id: locationId },
+          [Modules.FULFILLMENT]: { fulfillment_provider_id: otherId },
+        })
+      }
+
+      logger.info(`link: pruned orphaned ${entity} row for ${locationId}`)
+    }
+  }
+
+  /*
    * The channel must be linked to the location the store actually ships from.
    * Without this link Medusa cannot resolve stock for a variant, and adding to
    * the cart fails even though the inventory is present.
    */
-  const allLocations = await stockLocationService.listStockLocations({})
+  const allLocations = knownLocations
 
   const channelLinks = await query.graph({
-    entity: "sales_channel_stock_location",
+    entity: "sales_channel_location",
     fields: ["sales_channel_id", "stock_location_id"],
     filters: { sales_channel_id: channel.id },
   })
