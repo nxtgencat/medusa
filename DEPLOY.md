@@ -1,20 +1,28 @@
 # Deploy
 
-Two commands. One setup script. No build-time secrets, no second deploy.
+Push, deploy, done. The seed runs itself.
 
 ---
 
-## 1. Deploy the containers
+## 1. Deploy
 
 ### Dokploy
 
 **Create Service → Docker Compose**, compose path `./docker-compose.dokploy.yml`.
-Add env vars in the **Environment** tab, then **Domains**:
 
-| Domain                 | Service        | Port |
-| ---------------------- | -------------- | ---- |
-| `api.yourdomain.com` | `medusa`     | 9000 |
-| `yourdomain.com`     | `storefront` | 8000 |
+Fill the **Environment** tab from `.env.production.example`, including:
+
+```
+MEDUSA_ADMIN_EMAIL=admin@srishtiartlier.com
+MEDUSA_ADMIN_PASSWORD=Srishti@123
+```
+
+Add both domains:
+
+| Domain | Service | Port |
+| --- | --- | --- |
+| `api.srishtiartlier.com` | `medusa` | 9000 |
+| `srishtiartlier.com` | `storefront` | 8000 |
 
 Press **Deploy**.
 
@@ -24,113 +32,98 @@ Press **Deploy**.
 docker compose -f docker-compose.prod.yml up --build -d
 ```
 
-Either way the storefront builds and runs with an empty catalogue. It never
-refuses to start.
+---
+
+## 2. Nothing else
+
+A one-shot `setup` service runs after the API is healthy, fills the store, and
+exits. Watch it with `docker compose logs -f setup`; the last line is
+`Setup complete.`
+
+It creates:
+
+- store name and Kurnool address
+- region India / INR, default sales channel, Kurnool warehouse
+- the admin user from `MEDUSA_ADMIN_EMAIL` / `MEDUSA_ADMIN_PASSWORD`
+- free delivery over ₹2,000
+- invoice settings, auto-generating on order completion
+- twelve products, every photograph uploaded to your bucket
+
+Every step is idempotent, so a redeploy re-runs it harmlessly.
+
+**The publishable key needs no step.** The storefront fetches it from the
+backend at run time, so there is no key to copy and no second deploy.
 
 ---
 
-## 2. Fill the store
+## Admin
 
-```bash
-MEDUSA_ADMIN_PASSWORD='choose-a-strong-password' ./setup.sh
+```
+https://api.srishtiartlier.com/app
+admin@srishtiartlier.com
+Srishti@123
 ```
 
-That is the whole setup: store name and Kurnool address, region, currency, sales
-channel, warehouse, bucket policy, free delivery over ₹2,000, invoice settings,
-admin user, and the twelve products with every photograph uploaded.
-
-Safe to re-run. It never drops data.
-
-**Nothing else is needed.** The publishable key is fetched by the storefront
-from the backend at run time, so there is no key to copy, no build argument, and
-no second deploy.
+Change `MEDUSA_ADMIN_PASSWORD` in the environment and redeploy to change it:
+`ensure-admin.ts` updates the existing credential, so no stale password is left
+behind.
 
 ---
 
-## Why it is this simple
+## Why the pieces exist
 
-The old flow made the key a build-time value. That forced a loop: the
-storefront could not start without the key, but the key only existed after the
-backend had a database and had been seeded. So you had to deploy, run a script,
-copy a key, and deploy again.
-
-Now:
-
-- A publishable key is **public by design** — the browser sends it on every
-  catalogue request. It was never a secret.
-- The backend serves it at `GET /publishable-key`.
-- The storefront asks for it once, on first use, and sends it with every
-  request.
-- The image carries no configuration at all beyond the backend URL.
-
-Remove the key from the environment entirely. If `NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY`
-is set it is used first, which is only useful for local development.
+| File | Purpose |
+| --- | --- |
+| `docker-compose.dokploy.yml` | Dokploy: `expose` instead of `ports`, services on `dokploy-network` so Traefik routes them |
+| `docker-compose.prod.yml` | Plain Docker host, bound to localhost behind your proxy |
+| `Dockerfile.setup` | One-shot image carrying both apps, used only by the `setup` service |
+| `setup-init.sh` | The setup steps, in order |
+| `apps/backend/src/scripts/` | `bootstrap-store`, `ensure-admin`, `install-free-shipping`, `setup-invoices`, `create-bucket`, `print-key` |
 
 ---
 
-## Environment
+## Environment essentials
 
-Copy `.env.production.example` to `.env` (Dokploy: paste into the Environment
-tab). Generated secrets are already filled in; you supply:
+Generated secrets are already in `.env.production.example`. You supply:
 
-| Variable                                           | Where                                        |
-| -------------------------------------------------- | -------------------------------------------- |
-| `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET` | Cashfree dashboard → Developers → API Keys |
-| `DELHIVERY_TOKEN`                                | Delhivery dashboard                          |
-| `SMTP_*`                                         | Your mail provider                           |
-| `S3_*`                                           | Your bucket                                  |
+| Variable | Where |
+| --- | --- |
+| `MEDUSA_ADMIN_PASSWORD` | Your choice |
+| `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET` | Cashfree dashboard |
+| `DELHIVERY_TOKEN` | Delhivery dashboard |
+| `SMTP_*` | Your mail provider |
+| `S3_*` | Your bucket |
 
-Anything left empty disables that integration cleanly instead of stopping the
-server:
+Empty values disable an integration cleanly instead of stopping the server:
+no Cashfree keys hides the payment method, no Delhivery token leaves manual
+shipping, no SMTP host skips emails.
 
-- no Cashfree keys → the payment method is hidden at checkout
-- no Delhivery token → manual shipping only
-- no SMTP host → order emails skipped
-
-`POSTGRES_PASSWORD` must be set before the first deploy, and `DATABASE_SSL=disable`
-when Postgres runs in the same compose network.
+`POSTGRES_PASSWORD` must be set before the first deploy.
+`DATABASE_SSL=disable` when Postgres is a container in this stack.
 
 ---
 
 ## Cashfree webhook
 
-Register in the Cashfree dashboard:
-
 ```
-https://api.yourdomain.com/hooks/payment/cashfree_cashfree
+https://api.srishtiartlier.com/hooks/payment/cashfree_cashfree
 ```
 
 ---
 
-## Routine
+## Troubleshooting
 
-Push to the branch; Dokploy rebuilds. To run setup again after adding products
-or changing the promotion:
+**`setup` exits non-zero.** Read its log. Each step prints its name before it
+runs, so the failing step is the last one printed. Re-running is safe.
 
-```bash
-MEDUSA_ADMIN_PASSWORD='...' ./setup.sh
-```
+**Storefront empty, API fine.** `curl https://api.srishtiartlier.com/publishable-key`
+should return a key. A 404 means setup has not completed.
 
----
-
-## If something is wrong
-
-**Storefront serves but the catalogue is empty.** The backend is unreachable or
-has no key yet. Check `curl https://api.yourdomain.com/publishable-key`; if it
-returns 404, run `./setup.sh`.
-
-**Backend restarts with "SSL configuration issue".** `DATABASE_SSL` is not
-`disable` while Postgres is a container in this stack.
+**Backend: "SSL configuration issue".** `DATABASE_SSL` is not `disable`.
 
 **Admin blank behind the domain.** `ADMIN_CORS` and `AUTH_CORS` must include
-`https://api.yourdomain.com`.
+`https://api.srishtiartlier.com`.
 
-**Images return AccessDenied.** The bucket has no public-read policy, or
-`S3_FILE_URL` is not public.
-
-**Setup script cannot find the containers.** Run it from the directory that
-holds the compose file, or set `COMPOSE_FILE`:
-
-```bash
-COMPOSE_FILE=docker-compose.dokploy.yml MEDUSA_ADMIN_PASSWORD='...' ./setup.sh
-```
+**Admin password not accepted.** It was probably set with `medusa user`, which
+does not update an existing identity. Redeploy: `ensure-admin.ts` sets it
+properly.
