@@ -117,21 +117,9 @@ services:
       context: .
       dockerfile: apps/storefront/Dockerfile
       args:
-        # Compiled into the browser bundle. Dokploy writes the Environment tab
-        # to .env, and compose interpolates these from it at build time.
+        # The only value compiled into the browser bundle. Everything else,
+        # including the publishable key, is read at run time.
         NEXT_PUBLIC_MEDUSA_BACKEND_URL: ${NEXT_PUBLIC_MEDUSA_BACKEND_URL}
-        NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY: ${NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY}
-        NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL}
-        NEXT_PUBLIC_DEFAULT_REGION: ${NEXT_PUBLIC_DEFAULT_REGION:-in}
-        NEXT_PUBLIC_CASHFREE_MODE: ${NEXT_PUBLIC_CASHFREE_MODE:-production}
-        NEXT_PUBLIC_STORE_PHONE: ${NEXT_PUBLIC_STORE_PHONE}
-        NEXT_PUBLIC_STORE_WHATSAPP: ${NEXT_PUBLIC_STORE_WHATSAPP}
-        NEXT_PUBLIC_STORE_WHATSAPP_LABEL: ${NEXT_PUBLIC_STORE_WHATSAPP_LABEL}
-        NEXT_PUBLIC_STORE_EMAIL: ${NEXT_PUBLIC_STORE_EMAIL}
-        NEXT_PUBLIC_STORE_INSTAGRAM: ${NEXT_PUBLIC_STORE_INSTAGRAM}
-        NEXT_PUBLIC_STORE_INSTAGRAM_URL: ${NEXT_PUBLIC_STORE_INSTAGRAM_URL}
-        NEXT_PUBLIC_STORE_GSTIN: ${NEXT_PUBLIC_STORE_GSTIN}
-        NEXT_PUBLIC_STORE_ADDRESS: ${NEXT_PUBLIC_STORE_ADDRESS}
     restart: always
     depends_on:
       medusa:
@@ -139,6 +127,20 @@ services:
     environment:
       NODE_ENV: production
       PORT: 8000
+      # Read at start, not compiled. Change any of these and restart the
+      # container; no rebuild.
+      NEXT_PUBLIC_MEDUSA_BACKEND_URL: ${NEXT_PUBLIC_MEDUSA_BACKEND_URL}
+      NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL}
+      NEXT_PUBLIC_DEFAULT_REGION: ${NEXT_PUBLIC_DEFAULT_REGION:-in}
+      NEXT_PUBLIC_CASHFREE_MODE: ${NEXT_PUBLIC_CASHFREE_MODE:-production}
+      NEXT_PUBLIC_STORE_PHONE: ${NEXT_PUBLIC_STORE_PHONE}
+      NEXT_PUBLIC_STORE_WHATSAPP: ${NEXT_PUBLIC_STORE_WHATSAPP}
+      NEXT_PUBLIC_STORE_WHATSAPP_LABEL: ${NEXT_PUBLIC_STORE_WHATSAPP_LABEL}
+      NEXT_PUBLIC_STORE_EMAIL: ${NEXT_PUBLIC_STORE_EMAIL}
+      NEXT_PUBLIC_STORE_INSTAGRAM: ${NEXT_PUBLIC_STORE_INSTAGRAM}
+      NEXT_PUBLIC_STORE_INSTAGRAM_URL: ${NEXT_PUBLIC_STORE_INSTAGRAM_URL}
+      NEXT_PUBLIC_STORE_GSTIN: ${NEXT_PUBLIC_STORE_GSTIN}
+      NEXT_PUBLIC_STORE_ADDRESS: ${NEXT_PUBLIC_STORE_ADDRESS}
     expose:
       - "8000"
     networks:
