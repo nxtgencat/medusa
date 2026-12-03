@@ -16,7 +16,8 @@
     "seed:catalogue": "tsx scripts/seed-srishti.ts",
     "check:unused": "knip --include files,exports,types",
     "fix:inventory": "tsx scripts/fix-inventory.ts",
-    "reset:catalogue": "tsx scripts/reset-and-seed.ts"
+    "reset:catalogue": "tsx scripts/reset-and-seed.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@adyen/adyen-web": "^6.46.0",
