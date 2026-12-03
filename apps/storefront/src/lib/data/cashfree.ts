@@ -22,6 +22,16 @@ export type StorePayment = {
 const EMPTY: StorePayment = { state: "none", retry_allowed: false }
 
 /**
+ * A transport failure is not a payment state.
+ *
+ * The route itself answers `pending` when the gateway is unreachable, which is
+ * the right answer for a payment that may already be in flight. This failure is
+ * different: the storefront never got an answer at all, so nothing is known
+ * about the payment and the review step must still offer a way to pay.
+ */
+const UNKNOWN: StorePayment = { state: "none", retry_allowed: true }
+
+/**
  * The live payment state for a cart, always from the backend, which asks
  * Cashfree. Never from the return URL or the browser.
  */
@@ -39,7 +49,7 @@ export async function retrievePaymentState(
       cache: "no-store",
     })
     .then(({ payment }) => payment)
-    .catch(() => ({ ...EMPTY, state: "pending", retry_allowed: false }))
+    .catch(() => UNKNOWN)
 }
 
 /**

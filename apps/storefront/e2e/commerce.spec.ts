@@ -114,6 +114,27 @@ test.describe("delivery availability", () => {
 })
 
 test.describe("checkout payment", () => {
+  test("an unreachable payment status does not remove the pay button", async ({ page }) => {
+    await openFirstProduct(page)
+    await addCurrentProductToCart(page)
+    await page.keyboard.press("Escape")
+    await expect(page.getByTestId("cart-drawer")).toBeHidden()
+
+    await goToCheckout(page)
+    await fillAddress(page, uniqueEmail())
+    await submitAddress(page)
+    await chooseDelivery(page)
+    await chooseOnlinePayment(page)
+
+    // The status route is a read used only for messaging. Its failure must not
+    // be read as "payment in flight", or the customer has no way to pay.
+    await page.route("**/payment-status**", (route) => route.abort())
+
+    const pay = page.getByRole("button", { name: /pay and place order/i })
+    await expect(pay).toBeVisible({ timeout: 30_000 })
+    await expect(pay).toBeEnabled()
+  })
+
   test("a prepaid review offers exactly one pay button", async ({ page }) => {
     await openFirstProduct(page)
     await addCurrentProductToCart(page)
