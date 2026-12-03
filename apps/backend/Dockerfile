@@ -55,6 +55,12 @@ COPY --from=build /server/apps/backend/medusa-config.ts ./apps/backend/medusa-co
 COPY start-prod.sh ./start-prod.sh
 RUN chmod +x ./start-prod.sh
 
+# The local file provider writes here, and the server serves it at `/static`.
+# The path is under `.medusa/server` because that is the working directory
+# `medusa start` runs from, and it is what `/static` resolves against; anywhere
+# else and an uploaded file is written but never served.
+RUN mkdir -p /server/apps/backend/.medusa/server/static
+
 WORKDIR /server/apps/backend
 
 EXPOSE 9000

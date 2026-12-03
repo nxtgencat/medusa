@@ -17,12 +17,17 @@ MEDUSA_ADMIN_EMAIL=admin@srishtiartlier.com
 MEDUSA_ADMIN_PASSWORD=Srishti@123
 ```
 
-Add both domains:
+Add three domains:
 
 | Domain | Service | Port |
 | --- | --- | --- |
 | `api.srishtiartlier.com` | `medusa` | 9000 |
 | `srishtiartlier.com` | `storefront` | 8000 |
+| `media.srishtiartlier.com` | `rustfs` | 9000 |
+
+The third one is not optional: every product photograph is served from the
+bucket, and without a public domain for it the catalogue renders with no
+images. Set `S3_FILE_URL=https://media.srishtiartlier.com` to match.
 
 Press **Deploy**.
 
@@ -59,7 +64,7 @@ Every step is idempotent, so a redeploy re-runs it harmlessly.
 | Collections, region, channel, location, promotion, key | Found by name or code, reused. |
 | Admin user | Found by email; the password is set to the environment value. |
 | Invoice settings | Overwritten with the same values. |
-| Product photographs | **Reused, not re-uploaded.** A product that already has a thumbnail keeps it. |
+| Product photographs | **Reused, not re-uploaded.** A product already pointing at the bucket keeps its picture; one pointing at local disk is re-uploaded. |
 | Customer accounts and orders | Untouched. Setup never deletes commerce data. |
 
 Verified by running setup twice and comparing: 12 products, 4 collections, 1
@@ -107,14 +112,21 @@ Generated secrets are already in `.env.production.example`. You supply:
 | Variable | Where |
 | --- | --- |
 | `MEDUSA_ADMIN_PASSWORD` | Your choice |
+| `S3_FILE_URL` | `https://media.srishtiartlier.com` — the bucket domain you added above |
 | `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET` | Cashfree dashboard |
 | `DELHIVERY_TOKEN` | Delhivery dashboard |
 | `SMTP_*` | Your mail provider |
-| `S3_*` | Your bucket |
+
+The rest of `S3_*` is already filled for the RustFS service in this stack; only
+`S3_FILE_URL` has to match the domain you gave it.
 
 Empty values disable an integration cleanly instead of stopping the server:
 no Cashfree keys hides the payment method, no Delhivery token leaves manual
 shipping, no SMTP host skips emails.
+
+`S3` is the exception: with no bucket there is nowhere to put product
+photographs. Setup stops and tells you, rather than seeding a catalogue whose
+images all 404.
 
 `POSTGRES_PASSWORD` must be set before the first deploy.
 `DATABASE_SSL=disable` when Postgres is a container in this stack.
@@ -145,3 +157,12 @@ should return a key. A 404 means setup has not completed.
 **Admin password not accepted.** It was probably set with `medusa user`, which
 does not update an existing identity. Redeploy: `ensure-admin.ts` sets it
 properly.
+
+**Products but no photographs.** The seed uploads through the backend and then
+reads each image back. If it reports an unreadable URL, the bucket's domain is
+wrong or its policy is not public. Check `S3_FILE_URL` matches the `rustfs`
+domain, and that the URL it names returns the image in a browser.
+
+**`a non-empty Access Key (AKID) must be provided`.** `S3_ACCESS_KEY_ID` or
+`S3_SECRET_ACCESS_KEY` is blank. Setup now names this instead of skipping the
+step; fill both and redeploy.

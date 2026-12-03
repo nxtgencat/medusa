@@ -20,6 +20,29 @@ const EMAIL = process.env.MEDUSA_ADMIN_EMAIL
 const PASSWORD = process.env.MEDUSA_ADMIN_PASSWORD
 const PUBLIC_DIR = path.resolve(process.cwd(), "public")
 
+/*
+ * Where uploaded photographs are expected to live.
+ *
+ * The backend is the one that decides this: when S3_ENDPOINT is unset it falls
+ * back to the local file provider and returns `<BACKEND_URL>/static/...` URLs
+ * instead. Those URLs are served from the backend's own disk, which a
+ * production image does not keep, so a catalogue seeded that way is born with
+ * broken photographs. Comparing the returned URL against this base is how the
+ * seed notices it uploaded into the wrong place.
+ */
+const FILE_URL = (process.env.S3_FILE_URL ?? "").replace(/\/+$/, "")
+const BUCKET = (process.env.S3_BUCKET ?? "srishti-media").trim()
+/*
+ * The address this process can reach the bucket on. The public URL is served
+ * by the bucket behind a reverse proxy, and that name often does not resolve
+ * from inside a container, so the read-back check goes straight to the bucket.
+ */
+const INTERNAL_ENDPOINT = (
+  process.env.S3_INTERNAL_ENDPOINT ??
+  process.env.S3_PROBE_URL ??
+  ""
+).replace(/\/+$/, "")
+
 type CollectionSeed = {
   handle: string
   title: string
@@ -289,6 +312,19 @@ async function main() {
   requireEnv("MEDUSA_ADMIN_EMAIL", EMAIL)
   requireEnv("MEDUSA_ADMIN_PASSWORD", PASSWORD)
 
+  /*
+   * S3_ENDPOINT without S3_FILE_URL is not a working combination: the S3
+   * provider concatenates the public base onto every key, so a missing base
+   * yields URLs like `/srishti-media/...` that no browser can resolve. Catching
+   * it before the first upload keeps the catalogue and the message honest.
+   */
+  if (process.env.S3_ENDPOINT?.trim() && !FILE_URL) {
+    throw new Error(
+      "S3_ENDPOINT is set but S3_FILE_URL is empty. S3_FILE_URL must be the public " +
+        "address the bucket is served from, e.g. https://media.srishtiartlier.com"
+    )
+  }
+
   const login = await fetch(`${BACKEND}/auth/user/emailpass`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -466,34 +502,88 @@ const uploadImage = async (absolutePath: string, handle: string): Promise<string
     )
   }
 
-  const { files } = (await response.json()) as { files?: { url?: string }[] }
-  const url = files?.[0]?.url
+  const { files } = (await response.json()) as { files?: { id?: string; url?: string }[] }
+  const stored = files?.[0]
 
-  if (!url) {
+  if (!stored?.url) {
     throw new Error(`Image upload for ${handle} returned no URL`)
   }
 
-  // An upload can succeed and the object still be unreadable: a bucket without
-  // a public-read policy stores the bytes and answers AccessDenied. Checking
-  // the URL here is the only way to know the storefront can show the picture.
-  //
-  // The URL is public, but this process may run inside a container where that
-  // public hostname is not reachable (localhost inside the storefront container
-  // is the storefront). S3_PROBE_URL rewrites the origin for the check only;
-  // the stored URL stays the public one.
-  const probeBase = process.env.S3_PROBE_URL
-  const probeUrl = probeBase ? url.replace(/^https?:\/\/[^/]+/, probeBase) : url
+  /*
+   * `id` is the provider's file key (`name-ULID.ext`), not a database id. The
+   * read-back check needs it: the object lives at `/<bucket>/<key>` on the
+   * bucket itself, while the public URL may have a different path prefix.
+   */
+  const fileKey = stored.id
 
-  const check = await fetch(probeUrl, { method: "GET" })
+  /*
+   * Refuse a URL the storefront cannot load.
+   *
+   * When S3_* is unset the backend silently uses the local file provider and
+   * answers with `<BACKEND_URL>/static/...`. That path is written to the
+   * backend container's disk, which is not part of the production image and is
+   * not reachable from the storefront, so every product would ship with a 404
+   * for a photograph. Failing here names the cause instead of leaving a
+   * catalogue that looks seeded and renders empty.
+   */
+  if (FILE_URL && !stored.url.startsWith(FILE_URL)) {
+    throw new Error(
+      `The backend stored ${handle} at ${stored.url}, which is not under S3_FILE_URL (${FILE_URL}). ` +
+        "S3_ENDPOINT is probably unset, so Medusa fell back to local disk. " +
+        "Set S3_ENDPOINT, S3_FILE_URL, S3_BUCKET and the credentials, then redeploy."
+    )
+  }
+
+  /*
+   * An upload can succeed and the object still be unreadable: a bucket without
+   * a public-read policy stores the bytes and answers AccessDenied. Checking the
+   * URL here is the only way to know the storefront can show the picture.
+   *
+   * The public origin may not resolve from inside a container, so the check is
+   * made against the bucket directly, using the object key rather than string
+   * surgery on the public URL — the two addresses have different path prefixes.
+   *
+   * A provider configured without `file_url` returns a relative path, which is
+   * not a URL and would crash `fetch` with `Invalid URL`. That is the same
+   * misconfiguration the check above is meant to report, so it is caught here
+   * as a readable failure rather than a stack trace.
+   */
+  const probeBase = INTERNAL_ENDPOINT || FILE_URL
+  /*
+   * The key-based address needs a base. When this process has neither the
+   * public nor the internal address configured — the test runner, for one —
+   * the URL the backend returned is still absolute and worth trying; only a
+   * relative one is genuinely unusable.
+   */
+  const probeUrl =
+    probeBase && fileKey
+      ? `${probeBase}/${BUCKET}/${fileKey
+          .split("/")
+          .map(encodeURIComponent)
+          .join("/")}`
+      : stored.url
+
+  let probeTarget: string
+  try {
+    probeTarget = new URL(probeUrl).href
+  } catch {
+    throw new Error(
+      `The backend returned ${stored.url} for ${handle}, which is not an absolute URL. ` +
+        "S3_FILE_URL is empty or relative, so no browser can load the photograph. " +
+        "Set it to the bucket's public address, e.g. https://media.srishtiartlier.com"
+    )
+  }
+
+  const check = await fetch(probeTarget, { method: "GET" })
   if (!check.ok) {
     throw new Error(
-      `Uploaded image for ${handle} is not readable (HTTP ${check.status}) at ${probeUrl}. ` +
-        "Give the bucket a public-read policy, or set S3_PROBE_URL to the address this " +
+      `Uploaded image for ${handle} is not readable (HTTP ${check.status}) at ${probeTarget}. ` +
+        "Give the bucket a public-read policy, or set S3_INTERNAL_ENDPOINT to the address this " +
         "process can reach the bucket on."
     )
   }
 
-  return url
+  return stored.url
 }
 
   for (const seed of PRODUCTS) {
@@ -509,18 +599,25 @@ const uploadImage = async (absolutePath: string, handle: string): Promise<string
     const existing = search.products[0]
 
     /*
-     * Upload only when the product has no photograph yet.
+     * Upload only when the product has no usable photograph yet.
      *
      * Medusa names an upload after its content hash, so uploading the same file
      * again stores a second object and leaves the first orphaned. A redeploy
      * would grow the bucket by every product image each time. Reusing the
      * stored URL keeps the bucket flat; delete the product's thumbnail in the
      * admin to force a fresh upload.
+     *
+     * A thumbnail is only reusable when it is served by the bucket. A product
+     * seeded before the bucket was configured points at the backend's local
+     * disk; keeping it would leave a permanent 404, so it is replaced.
      */
-    const imageUrl =
+    const reusable =
       existing?.thumbnail && existing.thumbnail.startsWith("http")
         ? existing.thumbnail
-        : await uploadImage(absoluteImage, seed.handle)
+        : undefined
+    const isInBucket = FILE_URL ? reusable?.startsWith(FILE_URL) : Boolean(reusable)
+
+    const imageUrl = isInBucket ? (reusable as string) : await uploadImage(absoluteImage, seed.handle)
 
     const metadata = {
       subtitle: seed.subtitle ?? "",

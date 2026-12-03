@@ -28,11 +28,18 @@ echo "==> Store identity, region, channel, Kurnool location"
 pnpm exec medusa exec ./src/scripts/bootstrap-store.ts
 
 echo "==> Bucket"
-# Only a self-hosted bucket needs creating. With a managed provider the bucket
-# already exists and its credentials may not be set yet on a first deploy; a
-# failure here must not stop the store from being seeded.
-pnpm exec medusa exec ./src/scripts/create-bucket.ts || \
-  echo "    (skipped: bucket is managed outside this stack, or S3_* is not set yet)"
+# The bucket runs in this stack on Dokploy and is managed externally on a plain
+# host; either way this step is safe to run. It fails if credentials are wrong,
+# which is worth seeing: a bucket that cannot be written means every product
+# photograph will be missing.
+if [ -z "$S3_FILE_URL" ]; then
+  echo "S3_FILE_URL is not set. It must be the public address of the bucket,"
+  echo "e.g. https://media.srishtiartlier.com — without it Medusa falls back to"
+  echo "local disk and product photographs will not load. Set it and redeploy."
+  exit 1
+fi
+
+pnpm exec medusa exec ./src/scripts/create-bucket.ts
 
 echo "==> Free delivery over 2000"
 pnpm exec medusa exec ./src/scripts/install-free-shipping.ts
@@ -47,15 +54,15 @@ echo "==> Catalogue and photographs"
 cd /server/apps/storefront
 
 # The seed talks to the Admin API, so it needs the same credential the admin
-# user was just created with. It also verifies each uploaded image is readable,
-# and the public URL may not resolve from inside the container, so the probe
-# uses the internal address.
+# user was just created with. It also reads each uploaded photograph back to
+# prove the storefront can show it, and the public origin may not resolve from
+# inside this network, so the probe goes to the bucket by its service name.
 export MEDUSA_ADMIN_EMAIL="${MEDUSA_ADMIN_EMAIL:-admin@srishtiartlier.com}"
 export MEDUSA_ADMIN_PASSWORD="${MEDUSA_ADMIN_PASSWORD}"
 export MEDUSA_BACKEND_URL="${MEDUSA_BACKEND_URL:-http://medusa:9000}"
 
-if [ -n "$S3_INTERNAL_ENDPOINT" ]; then
-  export S3_PROBE_URL="$S3_INTERNAL_ENDPOINT"
+if [ -z "$S3_INTERNAL_ENDPOINT" ] && [ -n "$S3_ENDPOINT" ]; then
+  export S3_INTERNAL_ENDPOINT="$S3_ENDPOINT"
 fi
 
 pnpm run seed:catalogue

@@ -10,13 +10,15 @@
 #   - Databases are not published at all. They are only reachable from this
 #     compose network.
 #
-# Object storage is external on purpose. Product photographs must be loadable by
-# a browser, and a bucket inside this stack would need its own domain and its
-# own backup story. Set S3_* in Dokploy's Environment tab.
+# Object storage runs in this stack (RustFS), because product photographs have
+# to be loadable by a browser. It needs a public domain of its own so the
+# storefront can show the pictures; see DEPLOY.md. A managed bucket works too:
+# point S3_* at it and delete the rustfs service.
 #
 # Adding a domain in Dokploy's UI (Domains tab) is what publishes a service:
-#   api.yourdomain.com  -> medusa,      port 9000
-#   yourdomain.com      -> storefront,  port 8000
+#   api.yourdomain.com    -> medusa,      port 9000
+#   yourdomain.com        -> storefront,  port 8000
+#   media.yourdomain.com  -> rustfs,      port 9000
 services:
   postgres:
     image: postgres:15-alpine
@@ -50,6 +52,38 @@ services:
     networks:
       - internal
 
+  # Product photographs and invoice PDFs. Published through Dokploy on its own
+  # domain: the browser loads every product image from here, and a bucket
+  # reachable only inside the compose network would leave the catalogue blank.
+  rustfs:
+    image: rustfs/rustfs:latest
+    restart: always
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:-rustfsadmin}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:-rustfsadmin}
+    volumes:
+      - rustfs_data:/data
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    expose:
+      - "9000"
+      - "9001"
+    networks:
+      - internal
+      - dokploy-network
+
   medusa:
     build:
       context: .
@@ -59,6 +93,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      rustfs:
         condition: service_healthy
     environment:
       NODE_ENV: production
@@ -88,18 +124,25 @@ services:
       SMTP_PASS: ${SMTP_PASS}
       SMTP_FROM: ${SMTP_FROM}
       SMTP_REPLY_TO: ${SMTP_REPLY_TO}
-      S3_ENDPOINT: ${S3_ENDPOINT}
-      S3_FILE_URL: ${S3_FILE_URL}
-      S3_REGION: ${S3_REGION}
-      S3_BUCKET: ${S3_BUCKET}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
-      FILE_UPLOAD_DIR: /server/uploads
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://rustfs:9000}
+      # The browser-facing address of the bucket. It has no sensible default on
+      # a server: it is the domain you gave `rustfs` in Dokploy, and
+      # setup-init.sh stops with a clear message while it is blank.
+      S3_FILE_URL: ${S3_FILE_URL:-http://localhost:9100/srishti-media}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-srishti-media}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-rustfsadmin}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-rustfsadmin}
+      # Only used when S3 is not configured. The file module serves this path at
+      # `<backend>/static`, resolved against the directory `medusa start` runs
+      # from, so it must be that directory and not an arbitrary folder.
+      FILE_UPLOAD_DIR: /server/apps/backend/.medusa/server/static
       STORE_PHONE: ${STORE_PHONE}
       STORE_EMAIL: ${STORE_EMAIL}
       STORE_GSTIN: ${STORE_GSTIN}
     volumes:
-      - uploads:/server/uploads
+      # Fallback storage for invoice PDFs when the bucket is unavailable.
+      - uploads:/server/apps/backend/.medusa/server/static
     expose:
       - "9000"
     healthcheck:
@@ -164,20 +207,21 @@ services:
       MEDUSA_BACKEND_URL: http://medusa:9000
       MEDUSA_ADMIN_EMAIL: ${MEDUSA_ADMIN_EMAIL:-admin@srishtiartlier.com}
       MEDUSA_ADMIN_PASSWORD: ${MEDUSA_ADMIN_PASSWORD}
-      # The seed verifies each uploaded image; the public URL may not resolve
-      # from inside the container, so it probes the bucket over the network.
-      S3_INTERNAL_ENDPOINT: ${S3_INTERNAL_ENDPOINT:-}
+      # The seed verifies each uploaded image by fetching it. The public URL is
+      # served by RustFS behind Dokploy, which may not resolve from inside the
+      # compose network, so the probe goes straight to the bucket instead.
+      S3_INTERNAL_ENDPOINT: ${S3_INTERNAL_ENDPOINT:-http://rustfs:9000}
       STORE_PHONE: ${STORE_PHONE}
       STORE_EMAIL: ${STORE_EMAIL}
       STORE_GSTIN: ${STORE_GSTIN}
       STOREFRONT_URL: ${STOREFRONT_URL}
       BACKEND_URL: ${BACKEND_URL}
-      S3_ENDPOINT: ${S3_ENDPOINT}
-      S3_FILE_URL: ${S3_FILE_URL}
-      S3_REGION: ${S3_REGION}
-      S3_BUCKET: ${S3_BUCKET}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://rustfs:9000}
+      S3_FILE_URL: ${S3_FILE_URL:-http://localhost:9100/srishti-media}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-srishti-media}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-rustfsadmin}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-rustfsadmin}
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       DATABASE_SSL: ${DATABASE_SSL:-disable}
       REDIS_URL: redis://redis:6379
@@ -193,6 +237,7 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  rustfs_data:
   uploads:
 
 networks:

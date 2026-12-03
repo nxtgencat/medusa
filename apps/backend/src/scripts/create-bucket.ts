@@ -19,15 +19,25 @@ import {
  */
 export default async function createBucket({ container }: { container: MedusaContainer }) {
   const logger = container.resolve("logger")
-  const endpoint = process.env.S3_ENDPOINT ?? "http://localhost:9100"
-  const bucket = process.env.S3_BUCKET ?? "srishti-media"
+
+  /*
+   * An environment variable that is present but empty is the normal state of a
+   * first deploy whose .env has not been filled in yet. `??` would keep the
+   * empty string and the SDK would sign with no access key, failing with
+   * "a non-empty Access Key (AKID) must be provided". Treating blank as unset
+   * is what makes the defaults below actually apply.
+   */
+  const env = (name: string) => process.env[name]?.trim() || undefined
+
+  const endpoint = env("S3_ENDPOINT") ?? "http://rustfs:9000"
+  const bucket = env("S3_BUCKET") ?? "srishti-media"
 
   const client = new S3Client({
     endpoint,
-    region: process.env.S3_REGION ?? "us-east-1",
+    region: env("S3_REGION") ?? "us-east-1",
     credentials: {
-      accessKeyId: process.env.S3_ACCESS_KEY_ID ?? "rustfsadmin",
-      secretAccessKey: process.env.S3_SECRET_ACCESS_KEY ?? "rustfsadmin",
+      accessKeyId: env("S3_ACCESS_KEY_ID") ?? "rustfsadmin",
+      secretAccessKey: env("S3_SECRET_ACCESS_KEY") ?? "rustfsadmin",
     },
     forcePathStyle: true,
   })

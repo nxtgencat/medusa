@@ -5,9 +5,10 @@
 # Differences from docker-compose.yml, all of them deliberate:
 #   - both apps run their production builds, with no dev server or watcher
 #   - images are self-contained; source is not bind-mounted
-#   - object storage is external, because a volume on one host is not a backup
 #   - no published database or Redis ports
 #
+# Object storage is external: point S3_* at a managed bucket, or run the
+# `rustfs` service from docker-compose.dokploy.yml alongside this stack.
 # Every value comes from .env at the repository root (see .env.production.example
 # at the root). Nothing secret is in this file.
 services:
@@ -89,14 +90,16 @@ services:
       S3_BUCKET: ${S3_BUCKET}
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
-      FILE_UPLOAD_DIR: /server/uploads
+      # Only used when S3 is not configured. The file module serves this path at
+      # `<backend>/static`, resolved against the directory `medusa start` runs
+      # from, so it must be that directory and not an arbitrary folder.
+      FILE_UPLOAD_DIR: /server/apps/backend/.medusa/server/static
       STORE_PHONE: ${STORE_PHONE}
       STORE_EMAIL: ${STORE_EMAIL}
       STORE_GSTIN: ${STORE_GSTIN}
     volumes:
-      # Invoice PDFs and any local file the provider writes. Must outlive the
-      # container.
-      - uploads:/server/uploads
+      # Fallback storage for invoice PDFs when the bucket is unavailable.
+      - uploads:/server/apps/backend/.medusa/server/static
     ports:
       - "127.0.0.1:9000:9000"
     healthcheck:

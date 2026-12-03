@@ -11,6 +11,22 @@ require('./src/workflows/lock-cart-while-payment-pending')
 const REDIS_URL = process.env.REDIS_URL
 
 /**
+ * A blank variable is the normal state of a first deploy whose .env has not
+ * been filled in. `??` keeps an empty string, so each value is trimmed and
+ * treated as absent. The S3 provider throws at boot on blank credentials, which
+ * would stop the whole server rather than only losing image upload.
+ */
+const envValue = (name: string) => process.env[name]?.trim() || undefined
+
+const S3_CONFIGURED = Boolean(
+  envValue('S3_ENDPOINT') &&
+    envValue('S3_FILE_URL') &&
+    envValue('S3_BUCKET') &&
+    envValue('S3_ACCESS_KEY_ID') &&
+    envValue('S3_SECRET_ACCESS_KEY')
+)
+
+/**
  * Docker runs the database on the same network without TLS, and Postgres
  * refuses an SSL handshake from a container that has none. This applies only
  * to development: Cloud sets NODE_ENV=production and keeps its own TLS.
@@ -211,21 +227,26 @@ module.exports = defineConfig({
     // The invoices plugin stores each generated PDF through `Modules.FILE`.
     // The provider is S3-compatible storage (RustFS locally), so a deployment
     // points the same four values at a real bucket and no code changes.
+    //
+    // The bucket is only usable when its credentials are non-empty: the S3
+    // provider throws at boot on blank keys, which would take the whole server
+    // down rather than just losing image upload. A half-configured S3 therefore
+    // falls back to local disk, which keeps the API and the admin up.
     {
       resolve: '@medusajs/medusa/file',
       options: {
-        providers: process.env.S3_ENDPOINT
+        providers: S3_CONFIGURED
           ? [
               {
                 resolve: '@medusajs/medusa/file-s3',
                 id: 's3',
                 options: {
-                  file_url: process.env.S3_FILE_URL,
-                  access_key_id: process.env.S3_ACCESS_KEY_ID,
-                  secret_access_key: process.env.S3_SECRET_ACCESS_KEY,
-                  region: process.env.S3_REGION ?? 'us-east-1',
-                  bucket: process.env.S3_BUCKET,
-                  endpoint: process.env.S3_ENDPOINT,
+                  file_url: envValue('S3_FILE_URL'),
+                  access_key_id: envValue('S3_ACCESS_KEY_ID'),
+                  secret_access_key: envValue('S3_SECRET_ACCESS_KEY'),
+                  region: envValue('S3_REGION') ?? 'us-east-1',
+                  bucket: envValue('S3_BUCKET'),
+                  endpoint: envValue('S3_ENDPOINT'),
                   // RustFS is addressed by path, not by a virtual host.
                   additional_client_config: { forcePathStyle: true },
                   // A fresh bucket has no canned-ACL policy; public reads are
@@ -239,8 +260,8 @@ module.exports = defineConfig({
                 resolve: '@medusajs/medusa/file-local',
                 id: 'local',
                 options: {
-                  upload_dir: process.env.FILE_UPLOAD_DIR ?? 'static',
-                  backend_url: `${process.env.BACKEND_URL ?? 'http://localhost:9000'}/static`,
+                  upload_dir: envValue('FILE_UPLOAD_DIR') ?? 'static',
+                  backend_url: `${envValue('BACKEND_URL') ?? 'http://localhost:9000'}/static`,
                 },
               },
             ],
