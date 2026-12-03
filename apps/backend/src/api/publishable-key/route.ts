@@ -2,20 +2,41 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { Modules } from "@medusajs/framework/utils"
 
 /**
+ * Public: no admin session, no publishable key. This route exists precisely to
+ * hand the key to a client that does not have one yet.
+ *
+ * `AUTHENTICATE = false` is what makes Medusa skip the `user` middleware. A
+ * route outside `/admin` and `/store` is otherwise treated as admin-only.
+ */
+export const AUTHENTICATE = false
+
+/**
  * The store's publishable API key.
  *
- * A publishable key is public by design: the storefront sends it in a header
- * from the browser on every catalogue request. It is not a secret, and hiding
- * it behind an admin session created a bootstrapping problem — the storefront
- * needed the key at build time, but the key only exists after the backend has a
- * database, so a fresh deployment could not build or start.
+ * A publishable key is public by design: the storefront sends it in a header on
+ * every catalogue request, so it is visible in any browser's network tab.
+ * Treating it as a build-time secret meant a fresh deployment could not start —
+ * the key only exists once the backend has a database, and the storefront
+ * refused to boot without it.
  *
- * Returning it here lets the storefront resolve it at run time and removes that
- * ordering entirely.
- *
- * The route sits outside /store so it does not itself require the key.
+ * The storefront fetches this once at run time instead, which removes that
+ * ordering: deploy the containers, run the setup script, and the next request
+ * picks the key up. No rebuild, no second deploy.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
+  // The response is read cross-origin by the storefront's server, so it must be
+  // readable from the storefront origin rather than only same-origin.
+  const allowed = (process.env.STORE_CORS ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+  const requestOrigin = req.headers.origin
+
+  if (requestOrigin && allowed.includes(requestOrigin)) {
+    res.setHeader("access-control-allow-origin", requestOrigin)
+    res.setHeader("vary", "origin")
+  }
+
   const apiKeyService = req.scope.resolve(Modules.API_KEY)
 
   const keys = await apiKeyService.listApiKeys(
@@ -26,8 +47,6 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const key = keys[0]
 
   if (!key) {
-    // A deployment before the store is seeded. The storefront treats this as
-    // "no key yet" and shows an empty catalogue rather than failing.
     res.status(404).json({ key: null, reason: "no publishable key exists yet" })
     return
   }
