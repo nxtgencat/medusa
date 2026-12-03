@@ -14,7 +14,7 @@ const env = (name: string, fallback: string): string => {
 }
 
 /** One number for calls and WhatsApp unless a separate one is given. */
-const PHONE = env("NEXT_PUBLIC_STORE_PHONE", "+91 00000 00000")
+const PHONE = env("NEXT_PUBLIC_STORE_PHONE", "+91 95151 54508")
 const WHATSAPP_NUMBER = env(
   "NEXT_PUBLIC_STORE_WHATSAPP",
   PHONE.replace(/[^\d]/g, "")
@@ -32,7 +32,7 @@ export const brand = {
   phone: PHONE,
   /** Display form for the WhatsApp link; the number itself is digits only. */
   whatsappLabel: env("NEXT_PUBLIC_STORE_WHATSAPP_LABEL", PHONE),
-  email: env("NEXT_PUBLIC_STORE_EMAIL", "care@srishtiartlier.com"),
+  email: env("NEXT_PUBLIC_STORE_EMAIL", "srishtiartlier@gmail.com"),
   whatsappHref: `https://wa.me/${WHATSAPP_NUMBER}`,
   instagram: {
     label: "Instagram",
@@ -76,6 +76,8 @@ export const brand = {
   },
   returns: {
     windowDays: 7,
+    /** Working days a refund takes to credit, once approved. */
+    refundDays: [5, 7] as [number, number],
     note: "Unused pieces in original packing. Made-to-order pieces are excluded.",
   },
   support: {

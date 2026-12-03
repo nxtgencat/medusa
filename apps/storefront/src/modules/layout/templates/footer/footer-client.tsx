@@ -35,6 +35,7 @@ export default function FooterClient({
         { label: "FAQ", href: "/faq" },
         { label: "Shipping", href: "/shipping" },
         { label: "Returns", href: "/returns" },
+        { label: "Refund and Cancellation", href: "/refund-cancellation" },
         { label: "Your account", href: "/account" },
         { label: "Track an order", href: "/account/orders" },
       ],

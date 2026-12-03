@@ -35,7 +35,7 @@ const SALES_CHANNEL_NAME = "Default Sales Channel"
 const LOCATION_NAME = "Kurnool Warehouse"
 
 const STORE_PHONE = process.env.STORE_PHONE ?? ""
-const STORE_EMAIL = process.env.STORE_EMAIL ?? "care@srishtiartlier.com"
+const STORE_EMAIL = process.env.STORE_EMAIL ?? "srishtiartlier@gmail.com"
 
 /**
  * A random token safe for a publishable key.

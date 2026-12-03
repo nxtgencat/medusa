@@ -2,7 +2,15 @@ import { brand } from "@lib/brand"
 
 import { LocalizedLink } from "@modules/design/localized-link"
 
-type PageKey = "faq" | "shipping" | "returns" | "care" | "terms" | "privacy" | "help"
+type PageKey =
+  | "faq"
+  | "shipping"
+  | "returns"
+  | "refund"
+  | "care"
+  | "terms"
+  | "privacy"
+  | "help"
 
 type Section = { heading: string; body: string }
 
@@ -69,7 +77,53 @@ const pages: Record<PageKey, { title: string; lead: string; sections: Section[] 
       },
       {
         heading: "Refunds",
-        body: "Refunds return to the original payment method within five to seven working days of the piece reaching us.",
+        body: "Refunds return to the original payment method within five to seven working days of the piece reaching us. The full policy is on the Refund and Cancellation page.",
+      },
+    ],
+  },
+  refund: {
+    title: "Refund and Cancellation Policy",
+    lead: "How a cancellation is handled, and when the money comes back.",
+    sections: [
+      {
+        heading: "Cancelling before dispatch",
+        body: `Write to ${brand.email} or message the studio on WhatsApp with your order number. An order that has not left the studio is cancelled and refunded in full, including any delivery charge. In-stock pieces are usually dispatched within ${brand.shipping.dispatchDays} working days, so a cancellation is simplest before that.`,
+      },
+      {
+        heading: "Cancelling after dispatch",
+        body: `Once a piece has left the studio it cannot be recalled in transit. It can still be returned: refuse the parcel, or accept it and follow the returns process within ${brand.returns.windowDays} days of delivery.`,
+      },
+      {
+        heading: "Returning an item",
+        body: `Unused pieces in their original packing may be returned within ${brand.returns.windowDays} days of delivery. Write to ${brand.email} first so the return is expected; the piece must be shipped back packed the way it arrived. Made-to-order pieces are excluded from return unless they arrived damaged or incorrect.`,
+      },
+      {
+        heading: "Damaged or incorrect items",
+        body: `Photograph the outer carton and the piece within 48 hours of delivery and write to ${brand.email}. We arrange a replacement or a full refund, including the delivery charge. Return shipping is on us in this case.`,
+      },
+      {
+        heading: "Refund method and timing",
+        body: `Approved refunds are made to the original payment method only, never to a different account. Once the returned piece reaches us and is checked, the refund is initiated within 2 working days and typically credits within ${brand.returns.refundDays[0]} to ${brand.returns.refundDays[1]} working days, depending on the bank or payment provider. A partial refund applies if the returned piece is used, damaged, or missing parts, or if the original packing is missing.`,
+      },
+      {
+        heading: "Cash on delivery orders",
+        body: `Cash on delivery orders are refunded by bank transfer or UPI to an account in the customer's name, since there is no card to credit. We ask for those details after the return is approved.`,
+      },
+      {
+        heading: "Non-refundable charges",
+        body: `Return shipping is deducted from the refund unless the piece arrived damaged or incorrect. Cash on delivery handling fees are not refundable once the order has been delivered.`,
+      },
+      {
+        heading: "Orders we cancel",
+        body: "We may cancel an order if the piece is out of stock, a price was listed in error, or the delivery address is not serviceable by our courier. In every such case the full amount is refunded, including delivery charges.",
+      },
+      {
+        heading: "How long a refund takes",
+        body: "The store initiates every refund promptly. The remaining days are the payment provider's or your bank's settlement time, which the store cannot shorten.",
+      },
+      {
+        heading: "Questions about a refund",
+        body: `Write to ${brand.email} or call the studio on ${brand.phone} with the order number. Include the order number and, for a damaged piece, the photographs.`,
       },
     ],
   },

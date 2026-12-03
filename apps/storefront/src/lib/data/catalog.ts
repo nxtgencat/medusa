@@ -31,6 +31,13 @@ export const listAllProducts = async ({
 
   const next = { ...(await getCacheOptions("products")) }
 
+  /*
+   * `force-cache` with no `revalidate` caches the response until the process
+   * restarts. A page built before the catalogue existed then serves an empty
+   * grid forever, which is exactly how the shop came to show no products or
+   * prices while the API returned all twelve. A short window keeps a listing
+   * cheap without letting it outlive the catalogue.
+   */
   return sdk.client
     .fetch<{ products: HttpTypes.StoreProduct[] }>("/store/products", {
       method: "GET",
@@ -41,7 +48,7 @@ export const listAllProducts = async ({
         ...(collectionId ? { collection_id: [collectionId] } : {}),
         ...(query ? { q: query } : {}),
       },
-      next,
+      next: { ...next, revalidate: 60 },
       cache: "force-cache",
     })
     .then(({ products }) => products)
@@ -64,7 +71,9 @@ export const retrieveProductByHandle = async ({
     .fetch<{ products: HttpTypes.StoreProduct[] }>("/store/products", {
       method: "GET",
       query: { handle, region_id: region.id, fields: PRODUCT_FIELDS },
-      next,
+      // Same short window as the listing: a price edited in the admin should
+      // reach the product page without waiting for a restart.
+      next: { ...next, revalidate: 60 },
       cache: "force-cache",
     })
     .then(({ products }) => products[0] ?? null)
