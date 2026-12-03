@@ -44,6 +44,16 @@ export const brand = {
   },
   legal: {
     entity: "Srishti Artlier",
+    /*
+     * The registered trading name, which is what an Indian invoice and the
+     * footer's legal line have to show. It is longer than the brand, so it is
+     * kept separate rather than replacing `entity`: the site is "Srishti
+     * Artlier", the business behind it is this.
+     */
+    tradingName: env(
+      "NEXT_PUBLIC_STORE_LEGAL_NAME",
+      "MOHITH RAGHAVENDRA REDDY OBULAMPALLI TRADING SERVICES"
+    ),
     // Printed on invoices and policies once issued; empty prints nothing rather
     // than an invented number.
     gstin: env("NEXT_PUBLIC_STORE_GSTIN", ""),

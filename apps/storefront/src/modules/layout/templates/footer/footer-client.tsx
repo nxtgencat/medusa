@@ -147,7 +147,7 @@ export default function FooterClient({
             </div>
           </div>
           <p className="text-[12.5px] leading-relaxed text-white/55">
-            {brand.legal.entity}. Prices include GST.
+            {brand.legal.tradingName}. Prices include GST.
             {deliveryNote ? ` ${deliveryNote}` : ""}
           </p>
         </div>

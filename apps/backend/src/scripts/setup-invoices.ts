@@ -14,7 +14,15 @@ import { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 const SETTINGS = {
-  store_name: "Srishti Artlier",
+  /*
+   * A tax invoice must show the registered trading name, not the shopfront
+   * brand, so the legal name is what goes on the document. It is also the line
+   * the storefront footer shows.
+   */
+  store_name: (
+    process.env.STORE_LEGAL_NAME ??
+    "MOHITH RAGHAVENDRA REDDY OBULAMPALLI TRADING SERVICES"
+  ).trim(),
   store_address:
     "Ucon Plaza, 3rd Floor, Shop 1-9, Shriram Raghavendra Chits, " +
     "opposite Lalitha Jewellery, Kurnool, Andhra Pradesh 518002, India",
