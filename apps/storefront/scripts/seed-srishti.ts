@@ -535,53 +535,52 @@ const uploadImage = async (absolutePath: string, handle: string): Promise<string
   }
 
   /*
-   * An upload can succeed and the object still be unreadable: a bucket without
-   * a public-read policy stores the bytes and answers AccessDenied. Checking the
-   * URL here is the only way to know the storefront can show the picture.
+   * Read the object back twice, because the two addresses fail differently.
    *
-   * The public origin may not resolve from inside a container, so the check is
-   * made against the bucket directly, using the object key rather than string
-   * surgery on the public URL — the two addresses have different path prefixes.
+   * The internal probe proves the bytes reached the bucket: bucket exists,
+   * policy allows reads, credentials work.
    *
-   * A provider configured without `file_url` returns a relative path, which is
-   * not a URL and would crash `fetch` with `Invalid URL`. That is the same
-   * misconfiguration the check above is meant to report, so it is caught here
-   * as a readable failure rather than a stack trace.
-   */
-  const probeBase = INTERNAL_ENDPOINT || FILE_URL
-  /*
-   * The key-based address needs a base. When this process has neither the
-   * public nor the internal address configured — the test runner, for one —
-   * the URL the backend returned is still absolute and worth trying; only a
-   * relative one is genuinely unusable.
+   * The public probe is the one that matters to a shopper. When the public base
+   * is wrong — the usual mistake is leaving the bucket name out of S3_FILE_URL
+   * — the object is stored correctly and every <img> still fails, and the
+   * internal probe cannot see that because it never uses the public path.
    */
   const probeUrl =
-    probeBase && fileKey
-      ? `${probeBase}/${BUCKET}/${fileKey
+    INTERNAL_ENDPOINT && fileKey
+      ? `${INTERNAL_ENDPOINT}/${BUCKET}/${fileKey
           .split("/")
           .map(encodeURIComponent)
           .join("/")}`
-      : stored.url
+      : undefined
 
-  let probeTarget: string
-  try {
-    probeTarget = new URL(probeUrl).href
-  } catch {
-    throw new Error(
-      `The backend returned ${stored.url} for ${handle}, which is not an absolute URL. ` +
-        "S3_FILE_URL is empty or relative, so no browser can load the photograph. " +
-        "Set it to the bucket's public address, e.g. https://media.srishtiartlier.com"
-    )
+  const assertReadable = async (address: string, what: string) => {
+    let target: string
+    try {
+      target = new URL(address).href
+    } catch {
+      throw new Error(
+        `The backend returned ${stored.url} for ${handle}, which is not an absolute URL. ` +
+          "Set S3_FILE_URL to the bucket's public address, including the bucket name, " +
+          "e.g. https://media.srishtiartlier.com/srishti-media"
+      )
+    }
+
+    const response = await fetch(target, { method: "GET" })
+    if (!response.ok) {
+      throw new Error(
+        `The ${what} for ${handle} is not readable (HTTP ${response.status}) at ${target}. ` +
+          (what === "public URL"
+            ? "Check that S3_FILE_URL includes the bucket name and that the bucket is public."
+            : "Check that the storage service is running and its credentials are correct.")
+      )
+    }
   }
 
-  const check = await fetch(probeTarget, { method: "GET" })
-  if (!check.ok) {
-    throw new Error(
-      `Uploaded image for ${handle} is not readable (HTTP ${check.status}) at ${probeTarget}. ` +
-        "Give the bucket a public-read policy, or set S3_INTERNAL_ENDPOINT to the address this " +
-        "process can reach the bucket on."
-    )
+  if (probeUrl) {
+    await assertReadable(probeUrl, "stored object")
   }
+
+  await assertReadable(stored.url, "public URL")
 
   return stored.url
 }
@@ -611,11 +610,21 @@ const uploadImage = async (absolutePath: string, handle: string): Promise<string
      * seeded before the bucket was configured points at the backend's local
      * disk; keeping it would leave a permanent 404, so it is replaced.
      */
+    /*
+     * A stored thumbnail is only reusable when it is a live object under the
+     * configured public base. Prefix matching alone is not enough: it accepts
+     * `https://host/file.jpg` when the base is `https://host`, and that missing
+     * bucket segment is exactly the misconfiguration that serves 400s. The
+     * seed therefore trusts a stored URL only when it also contains the bucket,
+     * and any doubt sends it back through an upload, which is verified.
+     */
     const reusable =
       existing?.thumbnail && existing.thumbnail.startsWith("http")
         ? existing.thumbnail
         : undefined
-    const isInBucket = FILE_URL ? reusable?.startsWith(FILE_URL) : Boolean(reusable)
+    const isInBucket = Boolean(
+      reusable && FILE_URL && reusable.startsWith(FILE_URL) && reusable.includes(`/${BUCKET}/`)
+    )
 
     const imageUrl = isInBucket ? (reusable as string) : await uploadImage(absoluteImage, seed.handle)
 

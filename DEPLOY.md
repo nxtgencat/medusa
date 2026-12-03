@@ -27,7 +27,15 @@ Add three domains:
 
 The third one is not optional: every product photograph is served from the
 bucket, and without a public domain for it the catalogue renders with no
-images. Set `S3_FILE_URL=https://media.srishtiartlier.com` to match.
+images. Set `S3_FILE_URL` to that domain **plus the bucket name**:
+
+```
+S3_FILE_URL=https://media.srishtiartlier.com/srishti-media
+```
+
+RustFS addresses objects by path (`/bucket/key`). Leaving `/srishti-media` off
+makes the first segment of every object path be read as a bucket name, and the
+images answer 400 even though the bucket is public and the bytes are there.
 
 Press **Deploy**.
 

@@ -125,10 +125,11 @@ services:
       SMTP_FROM: ${SMTP_FROM}
       SMTP_REPLY_TO: ${SMTP_REPLY_TO}
       S3_ENDPOINT: ${S3_ENDPOINT:-http://rustfs:9000}
-      # The browser-facing address of the bucket. It has no sensible default on
-      # a server: it is the domain you gave `rustfs` in Dokploy, and
-      # setup-init.sh stops with a clear message while it is blank.
-      S3_FILE_URL: ${S3_FILE_URL:-http://localhost:9100/srishti-media}
+      # The browser-facing address of the bucket, including the bucket name:
+      # RustFS addresses objects by path, so https://host/srishti-media. It has
+      # no safe default on a server, and setup-init.sh stops with a clear
+      # message while it is blank.
+      S3_FILE_URL: ${S3_FILE_URL}
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_BUCKET: ${S3_BUCKET:-srishti-media}
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-rustfsadmin}
@@ -217,7 +218,8 @@ services:
       STOREFRONT_URL: ${STOREFRONT_URL}
       BACKEND_URL: ${BACKEND_URL}
       S3_ENDPOINT: ${S3_ENDPOINT:-http://rustfs:9000}
-      S3_FILE_URL: ${S3_FILE_URL:-http://localhost:9100/srishti-media}
+      # Must include the bucket name; see the medusa service above.
+      S3_FILE_URL: ${S3_FILE_URL}
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_BUCKET: ${S3_BUCKET:-srishti-media}
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-rustfsadmin}
