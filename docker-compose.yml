@@ -131,13 +131,6 @@ services:
     environment:
       NODE_ENV: development
       NEXT_PUBLIC_MEDUSA_BACKEND_URL: http://medusa:9000
-      # Same reason as the production compose: the storefront withholds the
-      # Cashfree option unless its own process can see these
-      # (`cashfreeConfigured` in lib/data/payment.ts). The storefront's env files
-      # hold only public values, so without this the container showed COD alone
-      # even when the backend had the keys.
-      CASHFREE_CLIENT_ID: ${CASHFREE_CLIENT_ID:-}
-      CASHFREE_CLIENT_SECRET: ${CASHFREE_CLIENT_SECRET:-}
     env_file:
       # The storefront keeps its local configuration in .env.local (Next.js
       # convention). Compose fails if a listed file is missing, so both names

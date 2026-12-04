@@ -177,12 +177,6 @@ services:
       NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL}
       NEXT_PUBLIC_DEFAULT_REGION: ${NEXT_PUBLIC_DEFAULT_REGION:-in}
       NEXT_PUBLIC_CASHFREE_MODE: ${NEXT_PUBLIC_CASHFREE_MODE:-production}
-      # The storefront withholds the Cashfree option when IT cannot see the
-      # keys (`cashfreeConfigured` in lib/data/payment.ts). Passing them to
-      # medusa alone is not enough: checkout would silently show only COD.
-      # They never reach the browser; the check is server-side only.
-      CASHFREE_CLIENT_ID: ${CASHFREE_CLIENT_ID}
-      CASHFREE_CLIENT_SECRET: ${CASHFREE_CLIENT_SECRET}
       NEXT_PUBLIC_STORE_PHONE: ${NEXT_PUBLIC_STORE_PHONE}
       NEXT_PUBLIC_STORE_WHATSAPP: ${NEXT_PUBLIC_STORE_WHATSAPP}
       NEXT_PUBLIC_STORE_WHATSAPP_LABEL: ${NEXT_PUBLIC_STORE_WHATSAPP_LABEL}
