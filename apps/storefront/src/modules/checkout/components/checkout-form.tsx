@@ -148,10 +148,10 @@ export function CheckoutForm({
             <p
               role="alert"
               data-testid="address-error-message"
-              className="flex items-start gap-2 rounded-inner border border-kumkum-500/30 bg-kumkum-500/5 p-3 text-[12.5px] leading-snug text-kumkum-500"
+              className="flex items-start gap-2 rounded-inner border border-kumkum-500/30 bg-kumkum-500/5 p-3 text-[12.5px] leading-snug break-words text-kumkum-500"
             >
               <AlertCircle size={14} strokeWidth={1.8} className="mt-0.5 shrink-0" />
-              {message}
+              <span className="min-w-0">{message}</span>
             </p>
           ) : null}
           <div>
@@ -212,7 +212,7 @@ export function CheckoutForm({
                 className="mt-1 accent-kumkum-500"
                 data-testid="payment-method-radio"
               />
-              <span className="text-[13px] leading-snug text-clay-800">
+              <span className="min-w-0 text-[13px] leading-snug text-clay-800">
                 {getPaymentInfo(method.id)?.title ?? method.id}
                 <span className="mt-0.5 block text-[12px] text-clay-600">
                   {paymentDescription(method.id)}

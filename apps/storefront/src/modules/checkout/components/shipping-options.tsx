@@ -210,7 +210,7 @@ export function ShippingOptions({
         <p
           role="alert"
           data-testid="delivery-option-error-message"
-          className="mt-3 rounded-inner border border-kumkum-500/30 bg-kumkum-500/5 p-2.5 text-[12px] text-kumkum-500"
+          className="mt-3 rounded-inner border border-kumkum-500/30 bg-kumkum-500/5 p-2.5 text-[12px] break-words text-kumkum-500"
         >
           {error}
         </p>

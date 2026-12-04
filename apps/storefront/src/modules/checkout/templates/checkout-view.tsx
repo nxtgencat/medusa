@@ -35,16 +35,16 @@ export default function CheckoutView({
   const itemCount = (cart.items ?? []).reduce((total, item) => total + item.quantity, 0)
 
   return (
-    <div className="container-page grid gap-9 py-7 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)] lg:gap-14 lg:py-10">
-      <div>
-        <div className="flex items-center justify-between gap-4">
-          <div>
+    <div className="container-page grid grid-cols-[minmax(0,1fr)] gap-9 py-7 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)] lg:gap-14 lg:py-10">
+      <div className="min-w-0">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
             <p className="text-[12px] font-medium text-kumkum-500">Secure checkout</p>
             <h1 className="mt-1.5 font-display text-[clamp(24px,3vw,34px)] leading-tight text-clay-800">
               Four short steps.
             </h1>
           </div>
-          <p className="num text-[12px] text-clay-600">
+          <p className="num shrink-0 text-[12px] text-clay-600">
             {itemCount} {itemCount === 1 ? "item" : "items"}
           </p>
         </div>

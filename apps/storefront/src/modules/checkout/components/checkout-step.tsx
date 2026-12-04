@@ -47,7 +47,7 @@ export function CheckoutStep({
           >
             {complete && !open ? <Check size={12} strokeWidth={2.2} /> : index}
           </span>
-          <span className="flex-1">
+          <span className="min-w-0 flex-1">
             <span
               className={cn(
                 "font-display text-[19px]",
@@ -62,12 +62,12 @@ export function CheckoutStep({
               </span>
             ) : null}
           </span>
-          <span className="text-[12px] text-gold-700">
+          <span className="shrink-0 whitespace-nowrap text-[12px] text-gold-700">
             {open ? "Editing" : complete ? "Change" : ""}
           </span>
         </button>
       </h2>
-      {open ? <div className="pb-7 pl-11">{children}</div> : null}
+      {open ? <div className="min-w-0 pb-7 pl-0 small:pl-11">{children}</div> : null}
     </section>
   )
 }
