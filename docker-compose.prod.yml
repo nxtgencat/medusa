@@ -129,6 +129,10 @@ services:
       NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL}
       NEXT_PUBLIC_DEFAULT_REGION: ${NEXT_PUBLIC_DEFAULT_REGION:-in}
       NEXT_PUBLIC_CASHFREE_MODE: ${NEXT_PUBLIC_CASHFREE_MODE:-production}
+      # The storefront withholds the Cashfree option when it cannot see these
+      # (see `cashfreeConfigured` in lib/data/payment.ts). They stay server-side.
+      CASHFREE_CLIENT_ID: ${CASHFREE_CLIENT_ID}
+      CASHFREE_CLIENT_SECRET: ${CASHFREE_CLIENT_SECRET}
       NEXT_PUBLIC_STORE_PHONE: ${NEXT_PUBLIC_STORE_PHONE}
       NEXT_PUBLIC_STORE_WHATSAPP: ${NEXT_PUBLIC_STORE_WHATSAPP}
       NEXT_PUBLIC_STORE_EMAIL: ${NEXT_PUBLIC_STORE_EMAIL}
